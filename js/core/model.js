@@ -14,6 +14,15 @@
 
 export const TAB_TYPES = { main: '메인', chat: '잡담', info: '정보', secret: '비밀' };
 
+// 로그 상태
+export const STATUSES = { planned: '예정', ongoing: '진행 중', ended: '엔딩', replay: '다회차', dropped: '파기' };
+
+// 로그 정보 (목록 카드·읽기 화면 머리말에 쓰임)
+//   subtitle  한글 제목 (선택)      cover  대표 이미지 ref
+//   gm        GM 이름              pl     PL 이름들 (쉼표로 구분)
+//   startDate / endDate  'YYYY-MM-DD'      status  STATUSES의 키 ('' = 표시 안 함)
+export const INFO_FIELDS = ['subtitle', 'cover', 'gm', 'pl', 'startDate', 'endDate', 'status'];
+
 export function guessTabType(name = '') {
   if (/잡담|chat|other|雑談|余談/i.test(name)) return 'chat';
   if (/정보|info|情報/i.test(name)) return 'info';
@@ -23,7 +32,7 @@ export function guessTabType(name = '') {
 
 export const DEFAULT_TAB_OPTIONS = {
   showName: { main: false, chat: false, info: false, secret: true },
-  mergeSpeaker: { main: true, chat: true, info: false, secret: true },
+  mergeSpeaker: { main: true, chat: false, info: false, secret: true },
   mergeTab: { main: false, chat: false, info: true, secret: true },
 };
 
@@ -94,6 +103,7 @@ export function normalizeLog(log) {
   log.imageMap ||= {};
   log.imagePrivacy ||= {};
   log.failedImages ||= [];
+  for (const f of INFO_FIELDS) log[f] ??= '';
   return log;
 }
 

@@ -4,8 +4,9 @@ import { loadLog } from '../core/store.js';
 import { loadShared } from '../core/share.js';
 import { tabSetting } from '../core/model.js';
 import {
-  renderBlock, renderList, decorate, applyDesign, visibleBlocks, setupBgmPlayer, esc,
+  renderBlock, renderList, decorate, applyDesign, visibleBlocks, setupBgmPlayer, statusBadge, infoHtml, imgSrcAttrs, esc,
 } from '../core/render.js';
+import { resolvePrivateImages } from '../core/private-images.js';
 import { $, setupPage, getTheme, params } from '../core/ui.js';
 
 const shareId = params.get('share');
@@ -18,6 +19,10 @@ let log = null;
 let list = null;
 let blocks = [];
 let fontDelta = 0;
+let current = [];
+const picked = { tab: new Set(), who: new Set() };   // 체크된 탭·인물
+let allTabs = [];
+let allNames = [];
 
 init();
 
@@ -38,36 +43,69 @@ async function init() {
     return;
   }
   blocks = visibleBlocks(log);
+  allTabs = log.tabs.filter((t) => tabSetting(log, t).visible && blocks.some((m) => m.kind === 'message' && m.tab === t));
+  allNames = [...new Set(blocks.filter((m) => m.kind === 'message').map((m) => m.name).filter(Boolean))];
+  allTabs.forEach((t) => picked.tab.add(t));
+  allNames.forEach((n) => picked.who.add(n));
   document.title = `${log.title} · ${CONFIG.SITE_TITLE}`;
   layout();
   draw();
 }
 
+const checks = (kind, items, label) => items.map((v) => `
+  <label class="chip-check"><input type="checkbox" data-kind="${kind}" value="${esc(v)}" checked><span>${esc(label(v))}</span></label>`).join('');
+
 function layout() {
-  const tabs = log.tabs.filter((t) => tabSetting(log, t).visible);
-  const names = [...new Set(blocks.filter((m) => m.kind === 'message').map((m) => m.name).filter(Boolean))];
   const sections = blocks.filter((m) => m.kind === 'section');
+  const info = infoHtml(log);
   app.innerHTML = `
     <section class="card reader-head">
-      <div class="meta">${log.campaign ? `<span class="badge">${esc(log.campaign)}</span> ` : ''}${esc(log.sourceLabel || '')}</div>
-      <h1>${esc(log.title)}</h1>
-      <div class="toolbar">
-        <select id="tab"><option value="">모든 탭</option>${tabs.map((t) => `<option value="${esc(t)}">${esc(tabSetting(log, t).label)}</option>`).join('')}</select>
-        <select id="who"><option value="">모든 인물</option>${names.map((n) => `<option>${esc(n)}</option>`).join('')}</select>
-        <label class="check"><input type="checkbox" id="rolls" checked> 주사위</label>
-        <button class="btn small" id="font-down">가-</button>
-        <button class="btn small" id="font-up">가+</button>
-        ${shareId ? '' : `<a class="btn small" href="edit.html?id=${encodeURIComponent(id)}">✏ 편집</a>`}
+      ${log.cover ? `<img class="reader-cover" ${imgSrcAttrs(log.cover)} alt="">` : ''}
+      <div class="reader-title">
+        <div class="meta">${statusBadge(log.status)}${log.campaign ? `<span class="badge">${esc(log.campaign)}</span>` : ''}<span>${esc(log.sourceLabel || '')}</span></div>
+        <h1>${esc(log.title)}</h1>
+        ${log.subtitle ? `<div class="subtitle">${esc(log.subtitle)}</div>` : ''}
+        ${info ? `<div class="info-line">${info}</div>` : ''}
+      </div>
+      <div class="filters-box">
+        ${allTabs.length > 1 ? `<div class="filter-row"><span class="filter-label">탭</span>
+          <button class="btn small ghost" data-all="tab">전체</button>${checks('tab', allTabs, (t) => tabSetting(log, t).label)}</div>` : ''}
+        ${allNames.length > 1 ? `<div class="filter-row"><span class="filter-label">인물</span>
+          <button class="btn small ghost" data-all="who">전체</button>${checks('who', allNames, (n) => n)}</div>` : ''}
+        <div class="filter-row">
+          <span class="filter-label">글씨</span>
+          <button class="btn small" id="font-down" title="작게">가-</button>
+          <button class="btn small" id="font-reset" title="원래 크기">가</button>
+          <button class="btn small" id="font-up" title="크게">가+</button>
+          <span class="meta" id="font-v"></span>
+          ${shareId ? '' : `<a class="btn small" href="edit.html?id=${encodeURIComponent(id)}">✏ 편집</a>`}
+        </div>
       </div>
     </section>
     <section class="card log-card"><div id="messages" class="messages"></div></section>
     ${sections.length ? `<div class="toc"><button class="btn toc-btn" title="목차">☰</button>
       <ol class="toc-list">${sections.map((s) => `<li><a href="#sec-${s.id}" data-sec="${s.id}">${esc(s.title || '섹션')}</a></li>`).join('')}</ol></div>` : ''}
     <button id="to-top" class="btn to-top" title="맨 위로">↑</button>`;
+  resolvePrivateImages(app.querySelector('.reader-head'));
 
-  ['#tab', '#who', '#rolls'].forEach((s) => $(s).addEventListener('change', draw));
+  const head = app.querySelector('.filters-box');
+  head.addEventListener('change', (e) => {
+    const k = e.target.dataset.kind;
+    if (!k) return;
+    if (e.target.checked) picked[k].add(e.target.value); else picked[k].delete(e.target.value);
+    draw();
+  });
+  head.addEventListener('click', (e) => {
+    const k = e.target.dataset.all;
+    if (!k) return;
+    const allOn = picked[k].size === (k === 'tab' ? allTabs : allNames).length;
+    picked[k] = new Set(allOn ? [] : (k === 'tab' ? allTabs : allNames));
+    head.querySelectorAll(`input[data-kind="${k}"]`).forEach((c) => { c.checked = !allOn; });
+    draw();
+  });
   $('#font-down').addEventListener('click', () => { fontDelta = Math.max(-4, fontDelta - 1); draw(); });
-  $('#font-up').addEventListener('click', () => { fontDelta = Math.min(6, fontDelta + 1); draw(); });
+  $('#font-up').addEventListener('click', () => { fontDelta = Math.min(8, fontDelta + 1); draw(); });
+  $('#font-reset').addEventListener('click', () => { fontDelta = 0; draw(); });
   $('#to-top').addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
   window.addEventListener('themechange', draw);
   setupBgmPlayer(app);
@@ -85,21 +123,21 @@ function layout() {
   }));
 }
 
-let current = [];
 function draw() {
   list?.stop();
-  const tab = $('#tab').value;
-  const who = $('#who').value;
-  const rolls = $('#rolls').checked;
-  const filtering = tab || who || !rolls;
+  const filtering = picked.tab.size < allTabs.length || picked.who.size < allNames.length;
   const items = blocks.filter((m) => {
     if (m.kind !== 'message') return !filtering || m.kind === 'section';
-    return (!tab || m.tab === tab) && (!who || m.name === who) && (rolls || m.type !== 'roll');
+    if (allTabs.length > 1 && !picked.tab.has(m.tab)) return false;
+    if (m.name && allNames.length > 1 && !picked.who.has(m.name)) return false;
+    return true;
   });
   const box = $('#messages');
   const theme = applyDesign(box, log, getTheme());
-  box.style.fontSize = `${(log.design.fontSize || 15) + fontDelta}px`;
+  const base = log.design.fontSize || 15;
+  box.style.fontSize = `${base + fontDelta}px`;
+  $('#font-v').textContent = fontDelta ? `${base + fontDelta}px (원래 ${base}px)` : `${base}px`;
   $('.log-card').dataset.theme = theme;
   current = decorate(log, items);
-  list = renderList(box, current, (d) => renderBlock(log, d, { theme }), { chunk: CONFIG.RENDER_CHUNK });
+  list = renderList(box, current, (d) => renderBlock(log, d, { theme }), { chunk: CONFIG.RENDER_CHUNK, empty: '고른 탭·인물의 대사가 없어요.' });
 }

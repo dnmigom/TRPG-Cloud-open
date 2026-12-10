@@ -2,7 +2,7 @@
 import { esc } from '../parsers/common.js';
 import { PRIVATE_PREFIX, EMBED_PREFIX } from './images.js';
 import { LOCK_SRC, MISSING_SRC, resolvePrivateImages } from './private-images.js';
-import { tabSetting, TAB_TYPES, speakerVisible, FONTS } from './model.js';
+import { tabSetting, TAB_TYPES, speakerVisible, FONTS, STATUSES } from './model.js';
 
 export { esc };
 
@@ -175,7 +175,7 @@ function messageHtml(log, d, { theme, embedded }) {
         ${tabLabel && !showHead ? `<div class="msg-head">${tabLabel}</div>` : ''}
         ${showHead ? `<div class="msg-head">
           <span class="msg-name" style="color:${readableColor(colorOf(log, m), theme)}">${esc(m.name)}</span>
-          ${tabLabel}<span class="msg-time">${esc(timeText(m))}</span></div>` : ''}
+          ${tabLabel}${chat ? '' : `<span class="msg-time">${esc(timeText(m))}</span>`}</div>` : ''}
         <div class="msg-text"${textStyle ? ` style="${textStyle}"` : ''}>${displayText(m.text, embedded)}</div>
         ${rollHtml(m.roll)}
       </div>
@@ -282,3 +282,20 @@ export function setupBgmPlayer(root) {
 }
 
 export const TAB_TYPE_LABELS = TAB_TYPES;
+
+// ---------- 로그 정보 (상태·GM·PL·날짜) ----------
+export const statusBadge = (status) => (STATUSES[status] ? `<span class="status status-${esc(status)}">${STATUSES[status]}</span>` : '');
+export function dateRange(a, b) {
+  const f = (d) => (d ? d.replace(/-/g, '.') : '');
+  if (!a && !b) return '';
+  if (a && b && a !== b) return `${f(a)} ~ ${f(b)}`;
+  return f(a || b) + (a && !b ? ' ~' : '');
+}
+export function infoHtml(info) {
+  const parts = [];
+  if (info.gm) parts.push(`<span><b>GM</b> ${esc(info.gm)}</span>`);
+  if (info.pl) parts.push(`<span><b>PL</b> ${esc(info.pl)}</span>`);
+  const dr = dateRange(info.startDate, info.endDate);
+  if (dr) parts.push(`<span>📅 ${esc(dr)}</span>`);
+  return parts.join('');
+}

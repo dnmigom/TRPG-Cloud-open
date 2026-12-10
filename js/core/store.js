@@ -4,7 +4,7 @@
 //   logs/<id>/log.json       정리본 (편집·되돌리기 대상)
 //   images/                  비공개 이미지
 import { REPO, readJSON, readBytes, commitFiles } from './github.js';
-import { normalizeLog } from './model.js';
+import { normalizeLog, INFO_FIELDS } from './model.js';
 
 const INDEX = 'index.json';
 export const logPath = (id) => `logs/${id}/log.json`;
@@ -24,6 +24,7 @@ function entryOf(log) {
     createdAt: log.createdAt,
     updatedAt: log.updatedAt,
     shared: !!log.share,
+    ...Object.fromEntries(INFO_FIELDS.map((f) => [f, log[f] || ''])),
   };
 }
 

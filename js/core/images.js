@@ -51,6 +51,7 @@ export function collectImageRefs(log) {
   const counts = new Map();
   const add = (r) => { if (r) counts.set(r, (counts.get(r) || 0) + 1); };
   Object.values(log.speakers || {}).forEach((s) => add(s.avatar));
+  add(log.cover);
   for (const m of log.messages) {
     if (m.kind === 'image') { add(m.src); continue; }
     if (m.kind && m.kind !== 'message') continue;
@@ -66,6 +67,7 @@ export function swapRefs(log, map) {
   if (!Object.keys(map).length) return;
   const swap = (r) => (r && map[r]) || r;
   Object.values(log.speakers || {}).forEach((s) => { if (s.avatar) s.avatar = swap(s.avatar); });
+  if (log.cover) log.cover = swap(log.cover);
   for (const m of log.messages) {
     if (m.kind === 'image') { m.src = swap(m.src); continue; }
     if (m.kind && m.kind !== 'message') continue;

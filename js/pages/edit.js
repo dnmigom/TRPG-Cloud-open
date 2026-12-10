@@ -9,7 +9,7 @@ import {
 import { parseLogFile, decodeBytes } from '../parsers/detect.js';
 import { sanitizeHTML, esc } from '../parsers/common.js';
 import {
-  normalizeLog, nextId, indexOfId, tabSetting, TAB_TYPES, FONTS, plainText, isRoll20Hidden, newNarrator, renameSpeaker,
+  normalizeLog, nextId, indexOfId, tabSetting, TAB_TYPES, FONTS, plainText, isRoll20Hidden, newNarrator, renameSpeaker, STATUSES,
 } from '../core/model.js';
 import {
   collectImageRefs, refKind, migrateImages, replaceWithFile, replaceWithUrl, retryImage, changePrivacy,
@@ -565,7 +565,28 @@ function panelBasic(box) {
   box.innerHTML = `
     <div class="form">
       <label>제목 <input type="text" id="p-title" value="${esc(log.title)}"></label>
+      <label>한글 제목 <small>(선택 · 제목이 영어·한자일 때 작게 함께 보여요)</small><input type="text" id="p-subtitle" value="${esc(log.subtitle)}" placeholder="비워 두면 표시하지 않아요"></label>
       <label>분류 <input type="text" id="p-campaign" value="${esc(log.campaign || '')}"></label>
+      <label>상태
+        <select id="p-status"><option value="">표시 안 함</option>
+          ${Object.entries(STATUSES).map(([k, l]) => `<option value="${k}"${log.status === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+      <label>GM <input type="text" id="p-gm" value="${esc(log.gm)}" placeholder="GM 이름"></label>
+      <label>PL <input type="text" id="p-pl" value="${esc(log.pl)}" placeholder="여러 명이면 쉼표로 구분 (예: 단미, 하논)"></label>
+      <div class="row">
+        <label class="grow">시작 날짜 <input type="date" id="p-start" value="${esc(log.startDate)}"></label>
+        <label class="grow">종료 날짜 <input type="date" id="p-end" value="${esc(log.endDate)}"></label>
+      </div>
+    </div>
+    <h4>대표 이미지 <small>목록 카드와 읽기 화면 위쪽에 보여요</small></h4>
+    <div class="cover-edit">
+      ${log.cover ? `<img class="cover-thumb" ${imgSrcAttrs(log.cover)} alt="">` : '<div class="cover-thumb empty">없음</div>'}
+      <div class="cover-btns">
+        <label class="btn small">파일<input type="file" accept="image/*" id="p-cover-file" hidden></label>
+        <button class="btn small" data-cover="url">주소</button>
+        <button class="btn small" data-cover="pick">저장소·로그에서 고르기</button>
+        ${log.cover ? '<button class="btn small ghost" data-cover="clear">지우기</button>' : ''}
+        <select id="p-cover-priv" title="파일로 올릴 때"><option value="public">공개</option><option value="private">🔒 비공개</option></select>
+      </div>
     </div>
     <p class="meta">메시지 ${log.messages.filter((m) => m.kind === 'message').length}개 · 원본: ${esc(log.originalName)}<br>마지막 저장 ${new Date(log.updatedAt).toLocaleString('ko-KR')}</p>
     ${mode === 'roll20' ? `
@@ -576,8 +597,26 @@ function panelBasic(box) {
       <p class="hint">블록에 마우스를 올리면 오른쪽 위에 ↑↓ 이동, 🙈 숨김, ✎ 편집, 🗑 삭제가 나와요.
       블록 아래쪽에 마우스를 올리면 <b>분할 · 삽화 · BGM · 대사 추가</b> 버튼이 나와요.
       Ctrl+Z 실행 취소, Ctrl+Y 다시 실행, Ctrl+S 저장.</p>`}`;
+  const bind = (sel, field, trim = true) => {
+    box.querySelector(sel).onchange = (e) => change(() => { log[field] = trim ? e.target.value.trim() : e.target.value; });
+  };
   box.querySelector('#p-title').onchange = (e) => change(() => { log.title = e.target.value.trim() || log.title; });
-  box.querySelector('#p-campaign').onchange = (e) => change(() => { log.campaign = e.target.value.trim(); });
+  bind('#p-subtitle', 'subtitle'); bind('#p-campaign', 'campaign'); bind('#p-status', 'status');
+  bind('#p-gm', 'gm'); bind('#p-pl', 'pl'); bind('#p-start', 'startDate'); bind('#p-end', 'endDate');
+  const setCover = (ref) => change(() => { log.cover = ref; }, { all: true });
+  box.querySelector('#p-cover-file').onchange = async (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    const res = await busy((p) => storeImages([{ key: 'c', blob: f, privacy: box.querySelector('#p-cover-priv').value, name: f.name }], p));
+    if (res) { setCover(res.c); toast('대표 이미지를 올렸어요. 로그도 저장해 주세요.'); }
+  };
+  box.querySelector('.cover-btns').onclick = async (e) => {
+    const a = e.target.dataset.cover;
+    if (a === 'url') { const u = prompt('대표 이미지 주소')?.trim(); if (u) setCover(u); }
+    if (a === 'pick') { const r = await pickRepoImage({ fromLog: true }); if (r) setCover(r); }
+    if (a === 'clear') setCover('');
+  };
+  resolvePrivateImages(box);
   box.querySelector('[data-k=confirm]')?.addEventListener('change', (e) => {
     try { localStorage.setItem(CONFIRM_KEY, e.target.checked ? 'on' : 'off'); } catch { /* 무시 */ }
   });
@@ -904,7 +943,7 @@ function panelChars(box) {
 
 // ---------- 저장소에 있는 이미지에서 고르기 ----------
 let repoImages = null;
-async function pickRepoImage() {
+async function pickRepoImage({ fromLog = false } = {}) {
   if (!repoImages) {
     repoImages = await busy(async (p) => {
       p('저장소 이미지 목록 불러오는 중…');
@@ -916,14 +955,19 @@ async function pickRepoImage() {
     });
     if (!repoImages) return null;
   }
+  const sets = { ...repoImages };
+  if (fromLog) sets.log = [...collectImageRefs(log).keys()].filter((r) => ['public', 'private', 'external'].includes(refKind(r)));
   return new Promise((resolve) => {
     let picked = null;
     const grid = (refs) => refs.length
       ? `<div class="pick-grid">${refs.map((r) => `<button type="button" class="pick" data-ref="${esc(r)}"><img ${r.startsWith(PRIVATE_PREFIX) ? `src="${LOCK_SRC}" data-lazy-private="${esc(r.slice(PRIVATE_PREFIX.length))}"` : `src="${esc(r)}" loading="lazy"`} alt=""></button>`).join('')}</div>`
       : '<p class="hint">이미지가 없어요.</p>';
     const dlg = openForm('저장소에서 이미지 고르기', `
-      <div class="seg-btns wide" id="pk-tabs"><button class="on" data-t="public">공개 (${repoImages.public.length})</button><button data-t="private">🔒 비공개 (${repoImages.private.length})</button></div>
-      <div id="pk-body">${grid(repoImages.public)}</div>
+      <div class="seg-btns wide" id="pk-tabs">
+        ${sets.log ? `<button class="on" data-t="log">이 로그 (${sets.log.length})</button>` : ''}
+        <button${sets.log ? '' : ' class="on"'} data-t="public">공개 (${sets.public.length})</button>
+        <button data-t="private">🔒 비공개 (${sets.private.length})</button></div>
+      <div id="pk-body">${grid(sets.log || sets.public)}</div>
       <p class="hint">이미지를 누르고 확인을 눌러 주세요. 방금 올린 이미지가 안 보이면 창을 닫았다가 다시 열어 주세요.</p>`, () => {
       if (!picked) { toast('이미지를 골라 주세요.', true); return false; }
       resolve(picked);
@@ -943,7 +987,7 @@ async function pickRepoImage() {
       const t = e.target.dataset.t;
       if (!t) return;
       dlg.querySelectorAll('#pk-tabs button').forEach((b) => b.classList.toggle('on', b === e.target));
-      body.innerHTML = grid(repoImages[t]);
+      body.innerHTML = grid(sets[t]);
       picked = null;
       observe();
     };

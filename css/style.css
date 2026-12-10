@@ -353,12 +353,19 @@ code { background: var(--roll-bg); padding: 0 4px; border-radius: 4px; }
 .color-fmt { position: relative; display: inline-flex; align-items: center; }
 .color-fmt input[type="color"] { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
 
-/* 탭이 바뀌는 곳: 구분선 설정과 상관없이 항상 표시 */
-.blk.tab-break { border-top: 2px dashed color-mix(in srgb, var(--accent) 55%, var(--line)) !important; margin-top: 6px; padding-top: 4px; }
+/* 탭이 바뀌는 곳: 구분선 설정과 상관없이 항상 기본 실선 */
+.blk.tab-break { border-top: 1px solid var(--line) !important; }
 /* 나레이션 대사는 항상 굵게 */
 .msg.narr .msg-text { font-weight: 700; }
 /* 잡담 탭은 스탠딩 없이 이름과 대사만 */
-.msg.tabtype-chat { gap: 0; }
+.msg.tabtype-chat { gap: 0; padding: 5px 0; }
+/* 잡담: 이름 옆에 대사를 한 줄로 (사진처럼) */
+.msg.tabtype-chat .msg-body { display: flex; align-items: baseline; gap: 14px; }
+.msg.tabtype-chat .msg-head { flex: none; margin: 0; }
+.msg.tabtype-chat .msg-name { font-size: .92em; }
+.msg.tabtype-chat .msg-text { flex: 0 1 auto; min-width: 0; }
+.msg.tabtype-chat .roll { margin-left: 8px; }
+.blk.cont .msg.tabtype-chat .msg-body { padding-left: 0; }
 
 /* 발언자별 스탠딩 목록 */
 .standings { border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
@@ -386,3 +393,89 @@ code { background: var(--roll-bg); padding: 0 4px; border-radius: 4px; }
 .speaker-top .speaker-avatar { width: 38px; height: 38px; }
 .speaker-main { min-width: 0; }
 .speaker-main .row input[type="text"] { min-width: 0; }
+
+/* ===== 상태 배지 ===== */
+.status { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 99px; color: #fff; }
+.status-planned { background: #4a90d9; }
+.status-ongoing { background: #2e9e6a; }
+.status-ended { background: #8e6cc4; }
+.status-replay { background: #e08a2e; }
+.status-dropped { background: #8a8580; }
+.subtitle { color: var(--muted); font-size: .85em; margin-top: 2px; }
+
+/* ===== 읽기 화면 머리말 ===== */
+.reader-head { display: grid; gap: 14px; }
+.reader-head:has(.reader-cover) { grid-template-columns: 140px 1fr; }
+.reader-cover { width: 140px; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 10px; grid-row: span 2; background: var(--roll-bg); }
+.reader-title .meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.reader-title h1 { margin: 6px 0 0; }
+.info-line { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 8px; font-size: 14px; color: var(--muted); }
+.info-line b { color: var(--text); margin-right: 4px; }
+.filters-box { display: grid; gap: 8px; }
+.filter-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.filter-label { font-size: 13px; font-weight: 700; min-width: 34px; color: var(--muted); }
+.chip-check { display: inline-flex; cursor: pointer; }
+.chip-check input { position: absolute; opacity: 0; pointer-events: none; }
+.chip-check span { font-size: 13px; padding: 3px 10px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); background: var(--card); }
+.chip-check input:checked + span { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.chip-check input:focus-visible + span { outline: 2px solid var(--accent); }
+@media (max-width: 640px) {
+  .reader-head:has(.reader-cover) { grid-template-columns: 90px 1fr; }
+  .reader-cover { width: 90px; }
+  .filters-box { grid-column: 1 / -1; }
+}
+
+/* ===== 편집 화면: 대표 이미지 ===== */
+.form label.grow { flex: 1; }
+.form label small { font-weight: 400; }
+.cover-edit { display: flex; gap: 10px; align-items: flex-start; }
+.cover-thumb { width: 84px; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 8px; background: var(--roll-bg); flex: none; }
+.cover-thumb.empty { display: grid; place-items: center; color: var(--muted); font-size: 12px; }
+.cover-btns { display: flex; flex-wrap: wrap; gap: 4px; }
+.cover-btns select { width: auto !important; }
+
+/* ===== 목록 카드 ===== */
+.list-head .seg-btns button { font-size: 13px; padding: 6px 12px; }
+.cards { display: grid; gap: 16px; }
+.cards.view-poster { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); }
+.cards.view-ticket { grid-template-columns: repeat(auto-fill, minmax(min(100%, 520px), 1fr)); }
+.no-cover { width: 100%; height: 100%; display: grid; place-items: center; font-size: 44px; font-weight: 700; color: var(--accent);
+  background: linear-gradient(135deg, var(--accent-soft), var(--roll-bg)); }
+.card-title { display: block; font-weight: 700; font-size: 16px; text-decoration: none; color: var(--text); overflow-wrap: anywhere; }
+.card-title:hover { color: var(--accent); }
+
+/* 포스터형 */
+.poster { background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; transition: transform .15s, box-shadow .15s; }
+.poster:hover { transform: translateY(-2px); box-shadow: 0 6px 18px #0002; }
+.poster-img { position: relative; display: block; aspect-ratio: 3 / 4; background: var(--roll-bg); }
+.poster-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.poster-status { position: absolute; top: 10px; left: 10px; }
+.poster-body { padding: 12px 14px; display: grid; gap: 4px; flex: 1; align-content: start; }
+.card-info { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; margin: 6px 0 0; font-size: 13px; }
+.card-info dt { font-weight: 700; color: var(--muted); }
+.card-info dd { margin: 0; overflow-wrap: anywhere; }
+.card-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+
+/* 티켓형: 왼쪽 이미지 · 가운데 정보 · 오른쪽 절취선 너머 스텁 */
+.ticket { --notch: 12px; position: relative; display: grid; grid-template-columns: 110px 1fr 128px; min-height: 140px;
+  background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.ticket-img { display: block; background: var(--roll-bg); }
+.ticket-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ticket-main { padding: 14px 16px; display: grid; gap: 4px; align-content: center; min-width: 0; }
+.ticket-people { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 13px; margin-top: 6px; color: var(--muted); }
+.ticket-people b { color: var(--text); margin-right: 3px; }
+.ticket-stub { position: relative; display: grid; gap: 8px; justify-items: center; align-content: center; padding: 12px 10px;
+  border-left: 2px dashed var(--line); background: color-mix(in srgb, var(--accent) 6%, var(--card)); text-align: center; }
+.ticket-stub::before, .ticket-stub::after { content: ""; position: absolute; left: calc(var(--notch) * -1 - 1px); width: calc(var(--notch) * 2); height: calc(var(--notch) * 2);
+  border-radius: 50%; background: var(--bg); border: 1px solid var(--line); }
+.ticket-stub::before { top: calc(var(--notch) * -1 - 1px); }
+.ticket-stub::after { bottom: calc(var(--notch) * -1 - 1px); }
+.ticket-date { font-size: 13px; font-weight: 600; line-height: 1.5; }
+@media (max-width: 560px) {
+  .ticket { grid-template-columns: 80px 1fr; }
+  .ticket-stub { grid-column: 1 / -1; border-left: none; border-top: 2px dashed var(--line); grid-auto-flow: column; justify-content: space-between; }
+  .ticket-stub::before, .ticket-stub::after { display: none; }
+}
+
+/* 잡담 줄끼리는 구분선 없이, 탭이 바뀌는 곳에만 실선 */
+.d-dividers .blk:has(> .msg.tabtype-chat) + .blk:has(> .msg.tabtype-chat):not(.tab-break) { border-top: none; }

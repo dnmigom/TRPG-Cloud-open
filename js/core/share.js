@@ -58,7 +58,10 @@ export function buildSharedCopy(log) {
   }
   return {
     title: log.title,
+    subtitle: log.subtitle || '',
     campaign: log.campaign || '',
+    gm: log.gm || '', pl: log.pl || '', startDate: log.startDate || '', endDate: log.endDate || '', status: log.status || '',
+    cover: safeRef(log.cover || ''),
     source: log.source,
     sourceLabel: log.sourceLabel,
     sharedAt: new Date().toISOString(),
