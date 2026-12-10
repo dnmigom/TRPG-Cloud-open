@@ -3,11 +3,11 @@
 export const CONFIG = {
   SITE_TITLE: 'TRPG 로그 보관함',
 
-  OWNER: 'your-github-id',              // GitHub 아이디
+  OWNER: 'dnmigom',              // GitHub 아이디
 
-  SITE_REPO: 'trpg-log-site',           // 공개: 이 사이트 코드 + 암호화된 공유본
-  IMAGE_REPO: 'trpg-log-images',        // 공개: 공개 이미지 (빠른 CDN)
-  DATA_REPO: 'trpg-log-data',           // 비공개: 원본 파일, 정리본, 비공개 이미지
+  SITE_REPO: 'TRPG-Cloud-open',           // 공개: 이 사이트 코드 + 암호화된 공유본
+  IMAGE_REPO: 'TRPG-Cloud-images',        // 공개: 공개 이미지 (빠른 CDN)
+  DATA_REPO: 'TRPG-Cloud',           // 비공개: 원본 파일, 정리본, 비공개 이미지
 
   // 이미지 저장소가 가득 차서 새로 만들었다면, 예전 저장소 이름을 여기에 남겨 두세요.
   // 예: OLD_IMAGE_REPOS: ['trpg-log-images'], IMAGE_REPO: 'trpg-log-images-2'
