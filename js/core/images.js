@@ -159,7 +159,8 @@ export async function storeImages(items, onProgress = () => {}) {
 
 // ---------- 로그의 이미지를 한꺼번에 보관 ----------
 // choices: { 원래ref: 'public'|'private' } (업로드 화면에서 고른 것)
-export async function migrateImages(log, { embedded = {}, choices = {}, defaultPrivacy = CONFIG.DEFAULT_IMAGE_PRIVACY, onProgress = () => {} } = {}) {
+// overrides: { 원래ref: File } — 원래 이미지 대신 올릴 새 이미지 (업로드 화면에서 교체한 것)
+export async function migrateImages(log, { embedded = {}, choices = {}, overrides = {}, defaultPrivacy = CONFIG.DEFAULT_IMAGE_PRIVACY, onProgress = () => {} } = {}) {
   log.imageMap ||= {};
   log.imagePrivacy ||= {};
   swapRefs(log, log.imageMap); // 이미 보관한 것은 다시 올리지 않음
@@ -172,8 +173,8 @@ export async function migrateImages(log, { embedded = {}, choices = {}, defaultP
     onProgress(`이미지 가져오는 중 (${i + 1}/${targets.length})`);
     const privacy = choices[ref] || log.imagePrivacy[ref] || defaultPrivacy;
     log.imagePrivacy[ref] = privacy;
-    const blob = await loadRefBlob(ref, embedded);
-    if (blob) items.push({ key: ref, blob, privacy });
+    const blob = overrides[ref] || await loadRefBlob(ref, embedded);
+    if (blob) items.push({ key: ref, blob, privacy, name: overrides[ref]?.name });
     else failed.push(ref);
   }
 

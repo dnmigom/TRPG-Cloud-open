@@ -32,7 +32,7 @@ loadIndex().then((list) => {
   $('#campaign-list').innerHTML = cs.map((c) => `<option value="${esc(c)}">`).join('');
 }).catch(() => {});
 
-let state = null; // { log, embedded, bytes, file, choices }
+let state = null; // { log, embedded, bytes, file, choices, replacements }
 let settings = {};
 loadSettings().then((s) => { settings = s || {}; }).catch(() => {});
 
@@ -48,16 +48,32 @@ $('#btn-parse').addEventListener('click', async () => {
     for (const ref of collectImageRefs(log).keys()) {
       if (['external', 'embedded'].includes(refKind(ref))) choices[ref] = CONFIG.DEFAULT_IMAGE_PRIVACY;
     }
-    state = { log, embedded, bytes, file, choices };
+    state = { log, embedded, bytes, file, choices, replacements: {} };
     showStep2();
   } catch (e) {
     toast(e.message, true);
   }
 });
 
+const previewUrls = {};
 function thumbSrc(ref) {
+  if (state.replacements[ref]) return (previewUrls[ref] ||= URL.createObjectURL(state.replacements[ref]));
   if (ref.startsWith(EMBED_PREFIX)) return state.embedded[ref.slice(EMBED_PREFIX.length)] || MISSING_SRC;
   return ref;
+}
+
+function sourceText(ref) {
+  if (ref.startsWith(EMBED_PREFIX)) return 'JSON 파일 안에 든 이미지';
+  if (/ccfolia|firebasestorage|googleapis/i.test(ref)) return `코코포리아 서버: ${ref}`;
+  return ref;
+}
+function usedBy(ref) {
+  const names = new Set();
+  for (const m of state.log.messages) {
+    if (m.avatar === ref && m.name) names.add(`${m.name} 아이콘`);
+    else if (m.text?.includes(ref)) names.add('본문 이미지');
+  }
+  return [...names].slice(0, 3).join(', ') || '';
 }
 
 function showStep2() {
@@ -74,8 +90,14 @@ function showStep2() {
       <div class="meta">등장: ${names.map(esc).join(', ')}</div>
     </div>
 
-    <h3>이미지 ${refs.length}개 <small>— 올리기 전에 공개 여부를 정해 주세요</small></h3>
+    <h3>이미지 ${refs.length}개 <small>— 공개 여부를 정하고, 필요하면 새 이미지로 바꿔 주세요</small></h3>
     ${refs.length ? `
+      ${log.source === 'ccfolia-json' ? `<div class="notice">
+        <b>코코포리아 JSON의 이미지를 새 이미지로 바꿀까요?</b><br>
+        파일 안에 들어 있는 이미지는 보관할 때 보관함으로 복사돼서, 코코포리아 서버에서 지워져도 계속 보여요.
+        코코포리아 서버 주소로만 연결된 이미지는 서버에서 지워지면 불러올 수 없으니, 원본 그림 파일이 있다면 여기서 바꿔 두는 게 안전해요.
+        화질이 더 좋은 원본으로 바꾸고 싶을 때도 쓰세요. 바꾸지 않은 이미지는 원래 이미지를 그대로 보관해요.
+      </div>` : ''}
       <p class="hint">🔒 비공개로 고른 이미지는 비공개 저장소에만 들어가고, 공유 링크에서도 보이지 않아요.
       <b>한 번 공개로 올린 이미지는 완전히 되돌릴 수 없으니</b>, 절대 공개하면 안 되는 이미지는 여기서 꼭 비공개로 골라 주세요.</p>
       <div class="row">
@@ -84,13 +106,18 @@ function showStep2() {
       </div>
       <ul class="image-choices">
         ${refs.map((ref, i) => `
-          <li>
+          <li data-i="${i}">
             <img src="${esc(thumbSrc(ref))}" alt="" loading="lazy">
             <div class="image-info">
-              <div class="meta">${esc(ref.startsWith(EMBED_PREFIX) ? '파일 안에 든 아이콘' : ref)} · ${counts.get(ref)}번 사용</div>
+              <div class="meta">${esc(sourceText(ref))} · ${counts.get(ref)}번 사용 · ${esc(usedBy(ref))}</div>
               <div class="seg">
                 <label><input type="radio" name="p${i}" value="public" data-ref="${i}"${choices[ref] === 'public' ? ' checked' : ''}> 공개</label>
                 <label><input type="radio" name="p${i}" value="private" data-ref="${i}"${choices[ref] === 'private' ? ' checked' : ''}> 🔒 비공개</label>
+              </div>
+              <div class="row">
+                ${state.replacements[ref]
+                  ? `<span class="badge share">교체: ${esc(state.replacements[ref].name)}</span><button class="btn small ghost" data-undo="${i}">원래 이미지로</button>`
+                  : `<label class="btn small">새 이미지로 교체<input type="file" accept="image/*" data-rep="${i}" hidden></label><span class="meta">바꾸지 않으면 원래 이미지를 보관해요</span>`}
               </div>
             </div>
           </li>`).join('')}
@@ -112,15 +139,27 @@ function showStep2() {
     refs.forEach((ref) => { choices[ref] = v; });
     step.querySelectorAll(`input[type=radio][value=${v}]`).forEach((r) => { r.checked = true; });
   };
+  step.querySelectorAll('[data-rep]').forEach((inp) => inp.addEventListener('change', () => {
+    const f = inp.files[0];
+    if (!f) return;
+    state.replacements[refs[Number(inp.dataset.rep)]] = f;
+    showStep2();
+  }));
+  step.querySelectorAll('[data-undo]').forEach((b) => b.addEventListener('click', () => {
+    const ref = refs[Number(b.dataset.undo)];
+    delete state.replacements[ref];
+    if (previewUrls[ref]) { URL.revokeObjectURL(previewUrls[ref]); delete previewUrls[ref]; }
+    showStep2();
+  }));
   $('#all-public')?.addEventListener('click', () => setAll('public'));
   $('#all-private')?.addEventListener('click', () => setAll('private'));
   $('#btn-save').addEventListener('click', save);
-  step.scrollIntoView({ behavior: 'smooth' });
+  if (!step.dataset.shown) { step.dataset.shown = '1'; step.scrollIntoView({ behavior: 'smooth' }); }
 }
 
 async function save() {
   if (!getToken()) return toast('먼저 ⚙ 연결하기에서 토큰을 넣어 주세요.', true);
-  const { log, embedded, bytes, file, choices } = state;
+  const { log, embedded, bytes, file, choices, replacements } = state;
   const result = await busy(async (progress) => {
     const id = newLogId();
     const now = new Date().toISOString();
@@ -132,16 +171,15 @@ async function save() {
       originalPath: `logs/${id}/original.${SOURCES[log.source].ext}`,
       createdAt: now,
     });
-    const r = await migrateImages(log, { embedded, choices, onProgress: progress });
+    const r = await migrateImages(log, { embedded, choices, overrides: replacements, onProgress: progress });
     progress('로그를 보관하는 중…');
     await saveLog(log, '로그 추가', [{ path: log.originalPath, content: bytes }]);
     return { id, failed: r.failed };
   });
   if (!result) return;
-  if (result.failed) {
-    toast(`이미지 ${result.failed}개는 가져오지 못했어요. 편집 화면에서 파일로 바꿀 수 있어요.`, true);
-    setTimeout(() => { location.href = `edit.html?id=${encodeURIComponent(result.id)}#images`; }, 1500);
-  } else {
-    location.href = `read.html?id=${encodeURIComponent(result.id)}`;
-  }
+  // 보관이 끝나면 바로 편집 화면으로
+  if (result.failed) toast(`이미지 ${result.failed}개는 가져오지 못했어요. 편집 화면의 [이미지] 메뉴에서 파일로 채울 수 있어요.`, true);
+  setTimeout(() => {
+    location.href = `edit.html?id=${encodeURIComponent(result.id)}${result.failed ? '#images' : ''}`;
+  }, result.failed ? 1500 : 0);
 }
