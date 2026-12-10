@@ -18,7 +18,7 @@ import {
 import { LOCK_SRC, MISSING_SRC, resolvePrivateImages } from '../core/private-images.js';
 import { publishShare, unpublishShare, shareUrl } from '../core/share.js';
 import {
-  renderBlock, renderList, decorate, applyDesign, displayText, storeText, toHex, randomColor, youtubeId, imgSrcAttrs,
+  renderBlock, renderList, decorate, applyDesign, displayText, storeText, toHex, randomColor, youtubeId, imgSrcAttrs, statusBadge, dateRange,
 } from '../core/render.js';
 import { $, setupPage, toast, busy, copyText, downloadFile, getTheme, params } from '../core/ui.js';
 import { applyStoredCharacters, entryOf, originalKey } from '../core/characters.js';
@@ -49,7 +49,7 @@ async function init() {
     return;
   }
   mode = log.source.startsWith('roll20') ? 'roll20' : 'ccfolia';
-  if (location.hash === '#images') panel = 'images';
+  if (location.hash === '#images') panel = 'chars';
   try { charStore = (await loadCharacters()) || {}; } catch { charStore = {}; }
   layout();
   // 캐릭터 보관함에 있는 같은 이름 캐릭터의 색·스탠딩을 자동 적용 (실행 취소 가능)
@@ -102,8 +102,8 @@ function change(fn, { all = false } = {}) {
 
 // ================= 화면 틀 =================
 const PANELS = {
-  ccfolia: [['basic', '기본'], ['tabs', '탭'], ['chars', '캐릭터'], ['illust', '삽화'], ['design', '디자인'], ['images', '이미지'], ['share', '공유·원본']],
-  roll20: [['basic', '기본'], ['bulk', '일괄 편집'], ['design', '디자인'], ['images', '이미지'], ['share', '공유·원본']],
+  ccfolia: [['basic', '기본'], ['tabs', '탭'], ['chars', '캐릭터'], ['illust', '삽화'], ['design', '디자인'], ['share', '공유·원본']],
+  roll20: [['basic', '기본'], ['bulk', '일괄 편집'], ['chars', '캐릭터'], ['design', '디자인'], ['share', '공유·원본']],
 };
 
 function layout() {
@@ -123,6 +123,7 @@ function layout() {
         <nav class="ed-tabs">${PANELS[mode].map(([k, l]) => `<button data-panel="${k}">${l}</button>`).join('')}</nav>
         <div id="ed-panel" class="ed-panel"></div>
       </aside>
+      <div class="ed-resizer" title="끌어서 왼쪽 메뉴 너비 조절 (두 번 누르면 원래대로)"></div>
       <section class="ed-main">
         <div class="card ed-toolbar">
           <input type="search" id="f-q" placeholder="🔍 대사·이름 검색">
@@ -142,6 +143,7 @@ function layout() {
       <div id="orig-body" class="orig-body"></div>
     </dialog>`;
 
+  setupResizer();
   $('#btn-save').onclick = save;
   $('#btn-undo').onclick = undo;
   $('#btn-redo').onclick = redo;
@@ -167,6 +169,28 @@ function layout() {
     if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); redo(); }
     if (k === 's') { e.preventDefault(); if (dirty) save(); }
   });
+}
+
+// 왼쪽 메뉴 너비: 오른쪽 가장자리를 끌어서 조절, 브라우저에 기억
+const SIDE_KEY = 'trpg-log:side-width';
+function setupResizer() {
+  const editor = app.querySelector('.editor');
+  const handle = app.querySelector('.ed-resizer');
+  const setW = (w) => { editor.style.setProperty('--side-w', `${Math.round(Math.min(760, Math.max(340, w)))}px`); };
+  try { const w = Number(localStorage.getItem(SIDE_KEY)); if (w) setW(w); } catch { /* 무시 */ }
+  handle.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    handle.setPointerCapture(e.pointerId);
+    const left = app.querySelector('.ed-side').getBoundingClientRect().left;
+    const move = (ev) => setW(ev.clientX - left);
+    const up = () => {
+      handle.removeEventListener('pointermove', move);
+      try { localStorage.setItem(SIDE_KEY, String(parseInt(getComputedStyle(editor).getPropertyValue('--side-w'), 10))); } catch { /* 무시 */ }
+    };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', up, { once: true });
+  });
+  handle.addEventListener('dblclick', () => { editor.style.removeProperty('--side-w'); try { localStorage.removeItem(SIDE_KEY); } catch { /* 무시 */ } });
 }
 
 function drawHeader() {
@@ -552,7 +576,7 @@ function bgmDialog(m, afterId) {
 function drawPanel() {
   app.querySelectorAll('.ed-tabs button').forEach((b) => b.classList.toggle('active', b.dataset.panel === panel));
   const box = $('#ed-panel');
-  ({ basic: panelBasic, tabs: panelTabs, chars: panelChars, illust: panelIllust, design: panelDesign, bulk: panelBulk, images: panelImages, share: panelShare }[panel] || panelBasic)(box);
+  ({ basic: panelBasic, tabs: panelTabs, chars: panelChars, illust: panelIllust, design: panelDesign, bulk: panelBulk, share: panelShare }[panel] || panelBasic)(box);
   resolvePrivateImages(box);
 }
 
@@ -561,48 +585,89 @@ const sw = (key, on, label, help = '') => `
   <input type="checkbox" class="switch" data-k="${key}"${on ? ' checked' : ''}></label>`;
 
 // ---------- 기본 ----------
+function cardPreviewHtml() {
+  const dr = dateRange(log.startDate, log.endDate);
+  return `
+    <div class="mini-poster">
+      <div class="mini-img">${log.cover ? `<img ${imgSrcAttrs(log.cover)} alt="">` : `<div class="no-cover">${esc((log.title || '?').slice(0, 1))}</div>`}
+        ${log.status ? `<div class="poster-status">${statusBadge(log.status)}</div>` : ''}</div>
+      <div class="mini-body">
+        <b>${esc(log.title)}</b>
+        ${log.subtitle ? `<div class="subtitle">${esc(log.subtitle)}</div>` : ''}
+        ${log.campaign ? `<div class="meta">${esc(log.campaign)}</div>` : ''}
+        <div class="meta">${[log.gm && `GM ${esc(log.gm)}`, log.pl && `PL ${esc(log.pl)}`, dr && esc(dr)].filter(Boolean).join(' · ') || '정보를 넣으면 여기에 보여요'}</div>
+      </div>
+    </div>`;
+}
+
 function panelBasic(box) {
   box.innerHTML = `
-    <div class="form">
-      <label>제목 <input type="text" id="p-title" value="${esc(log.title)}"></label>
-      <label>한글 제목 <small>(선택 · 제목이 영어·한자일 때 작게 함께 보여요)</small><input type="text" id="p-subtitle" value="${esc(log.subtitle)}" placeholder="비워 두면 표시하지 않아요"></label>
-      <label>분류 <input type="text" id="p-campaign" value="${esc(log.campaign || '')}"></label>
-      <label>상태
-        <select id="p-status"><option value="">표시 안 함</option>
-          ${Object.entries(STATUSES).map(([k, l]) => `<option value="${k}"${log.status === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
-      <label>GM <input type="text" id="p-gm" value="${esc(log.gm)}" placeholder="GM 이름"></label>
-      <label>PL <input type="text" id="p-pl" value="${esc(log.pl)}" placeholder="여러 명이면 쉼표로 구분 (예: 단미, 하논)"></label>
-      <div class="row">
-        <label class="grow">시작 날짜 <input type="date" id="p-start" value="${esc(log.startDate)}"></label>
-        <label class="grow">종료 날짜 <input type="date" id="p-end" value="${esc(log.endDate)}"></label>
+    <section class="panel-sec">
+      <h4>📇 목록 카드 정보 <small>목록의 포스터형·티켓형 카드와 읽기 화면 위쪽에 보이는 정보예요</small></h4>
+      <div class="card-preview">${cardPreviewHtml()}</div>
+      <div class="form">
+        <label>제목 <input type="text" id="p-title" value="${esc(log.title)}"></label>
+        <label>한글 제목 <small>(선택 · 제목이 영어·한자일 때 작게 함께 보여요)</small><input type="text" id="p-subtitle" value="${esc(log.subtitle)}" placeholder="비워 두면 표시하지 않아요"></label>
+        <label>분류 <input type="text" id="p-campaign" value="${esc(log.campaign || '')}" placeholder="캠페인·시나리오 이름 등"></label>
+        <label>상태
+          <select id="p-status"><option value="">표시 안 함</option>
+            ${Object.entries(STATUSES).map(([k, l]) => `<option value="${k}"${log.status === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+        <label>GM <input type="text" id="p-gm" value="${esc(log.gm)}" placeholder="GM 이름"></label>
+        <label>PL <input type="text" id="p-pl" value="${esc(log.pl)}" placeholder="여러 명이면 쉼표로 구분 (예: 단미, 하논)"></label>
+        <div class="date-pair">
+          <label>시작 날짜 <input type="date" id="p-start" value="${esc(log.startDate)}"></label>
+          <label>종료 날짜 <input type="date" id="p-end" value="${esc(log.endDate)}"></label>
+        </div>
+        <label>대표 이미지</label>
+        <div class="cover-edit">
+          ${log.cover ? `<img class="cover-thumb" ${imgSrcAttrs(log.cover)} alt="">` : '<div class="cover-thumb empty">없음</div>'}
+          <div class="cover-btns">
+            <div class="row">
+              <label class="btn small">파일 올리기<input type="file" accept="image/*" id="p-cover-file" hidden></label>
+              <select id="p-cover-priv" title="파일로 올릴 때"><option value="public">공개</option><option value="private">🔒 비공개</option></select>
+            </div>
+            <div class="row">
+              <button class="btn small" data-cover="url">주소로</button>
+              <button class="btn small" data-cover="pick">저장소·로그에서 고르기</button>
+              ${log.cover ? '<button class="btn small ghost" data-cover="clear">지우기</button>' : ''}
+            </div>
+          </div>
+        </div>
       </div>
-    </div>
-    <h4>대표 이미지 <small>목록 카드와 읽기 화면 위쪽에 보여요</small></h4>
-    <div class="cover-edit">
-      ${log.cover ? `<img class="cover-thumb" ${imgSrcAttrs(log.cover)} alt="">` : '<div class="cover-thumb empty">없음</div>'}
-      <div class="cover-btns">
-        <label class="btn small">파일<input type="file" accept="image/*" id="p-cover-file" hidden></label>
-        <button class="btn small" data-cover="url">주소</button>
-        <button class="btn small" data-cover="pick">저장소·로그에서 고르기</button>
-        ${log.cover ? '<button class="btn small ghost" data-cover="clear">지우기</button>' : ''}
-        <select id="p-cover-priv" title="파일로 올릴 때"><option value="public">공개</option><option value="private">🔒 비공개</option></select>
-      </div>
-    </div>
-    <p class="meta">메시지 ${log.messages.filter((m) => m.kind === 'message').length}개 · 원본: ${esc(log.originalName)}<br>마지막 저장 ${new Date(log.updatedAt).toLocaleString('ko-KR')}</p>
-    ${mode === 'roll20' ? `
-      <h4>개별 편집 옵션</h4>
-      <p class="hint">오른쪽 메시지에 마우스를 올리면 ↑↓ 이동, ＋ 아래에 추가, ✎ 편집, 🗑 삭제 버튼이 나와요.</p>
-      ${sw('confirm', confirmDelete(), '메시지 삭제 시 재확인', '개별 메시지를 삭제할 때 한 번 더 물어봐요.')}` : `
-      <h4>사용법</h4>
-      <p class="hint">블록에 마우스를 올리면 오른쪽 위에 ↑↓ 이동, 🙈 숨김, ✎ 편집, 🗑 삭제가 나와요.
-      블록 아래쪽에 마우스를 올리면 <b>분할 · 삽화 · BGM · 대사 추가</b> 버튼이 나와요.
-      Ctrl+Z 실행 취소, Ctrl+Y 다시 실행, Ctrl+S 저장.</p>`}`;
-  const bind = (sel, field, trim = true) => {
-    box.querySelector(sel).onchange = (e) => change(() => { log[field] = trim ? e.target.value.trim() : e.target.value; });
+      <p class="hint">바꾼 내용은 <b>저장하기</b>를 누르면 목록 카드에 반영돼요.</p>
+    </section>
+
+    <section class="panel-sec">
+      <h4>💾 새 로그 기본값</h4>
+      <p class="hint">지금 로그의 <b>탭</b> 메뉴 설정(탭 이름 표시·통합·탭별 종류·색·서식)과 <b>디자인</b> 메뉴 설정을,
+      앞으로 올리는 ${mode === 'roll20' ? 'Roll20' : '코코포리아'} 로그에 처음부터 적용해요. 탭별 설정은 이름이 같은 탭에 적용돼요.</p>
+      <button class="btn small primary" id="p-remember">탭·디자인 설정을 새 로그 기본값으로 기억하기</button>
+    </section>
+
+    <section class="panel-sec">
+      <p class="meta">메시지 ${log.messages.filter((m) => m.kind === 'message').length}개 · 원본: ${esc(log.originalName)}<br>마지막 저장 ${new Date(log.updatedAt).toLocaleString('ko-KR')}</p>
+      ${mode === 'roll20' ? `
+        <h4>개별 편집 옵션</h4>
+        <p class="hint">오른쪽 메시지에 마우스를 올리면 ↑↓ 이동, ＋ 아래에 추가, ✎ 편집, 🗑 삭제 버튼이 나와요.</p>
+        ${sw('confirm', confirmDelete(), '메시지 삭제 시 재확인', '개별 메시지를 삭제할 때 한 번 더 물어봐요.')}` : `
+        <h4>사용법</h4>
+        <p class="hint">블록에 마우스를 올리면 오른쪽 위에 ↑↓ 이동, 🙈 숨김, ✎ 편집, 🗑 삭제가 나와요.
+        블록 아래쪽에 마우스를 올리면 <b>분할 · 삽화 · BGM · 대사 추가</b> 버튼이 나와요.
+        Ctrl+Z 실행 취소, Ctrl+Y 다시 실행, Ctrl+S 저장.</p>`}
+    </section>`;
+
+  const refreshPreview = () => { box.querySelector('.card-preview').innerHTML = cardPreviewHtml(); resolvePrivateImages(box.querySelector('.card-preview')); };
+  const bind = (sel, field) => {
+    const el = box.querySelector(sel);
+    el.addEventListener('input', () => { log[field] = el.value.trim(); refreshPreview(); setDirty(); });
+    el.addEventListener('change', () => { snapshot(); log[field] = el.value.trim(); setDirty(); drawHeader(); refreshPreview(); });
   };
-  box.querySelector('#p-title').onchange = (e) => change(() => { log.title = e.target.value.trim() || log.title; });
   bind('#p-subtitle', 'subtitle'); bind('#p-campaign', 'campaign'); bind('#p-status', 'status');
   bind('#p-gm', 'gm'); bind('#p-pl', 'pl'); bind('#p-start', 'startDate'); bind('#p-end', 'endDate');
+  const t = box.querySelector('#p-title');
+  t.addEventListener('input', () => { if (t.value.trim()) { log.title = t.value.trim(); refreshPreview(); setDirty(); } });
+  t.addEventListener('change', () => { snapshot(); log.title = t.value.trim() || log.title; setDirty(); drawHeader(); });
+
   const setCover = (ref) => change(() => { log.cover = ref; }, { all: true });
   box.querySelector('#p-cover-file').onchange = async (e) => {
     const f = e.target.files[0];
@@ -615,6 +680,21 @@ function panelBasic(box) {
     if (a === 'url') { const u = prompt('대표 이미지 주소')?.trim(); if (u) setCover(u); }
     if (a === 'pick') { const r = await pickRepoImage({ fromLog: true }); if (r) setCover(r); }
     if (a === 'clear') setCover('');
+  };
+  box.querySelector('#p-remember').onclick = async () => {
+    const ok = await busy(async (p) => {
+      p('새 로그 기본값으로 저장하는 중…');
+      const st = await loadSettings();
+      st.defaults ||= {};
+      st.defaults[designGroup(log.source)] = {
+        design: { ...log.design },
+        tabOptions: JSON.parse(JSON.stringify(log.tabOptions)),
+        tabSettings: JSON.parse(JSON.stringify(log.tabSettings)),
+      };
+      await saveSettings(st);
+      return true;
+    });
+    if (ok) toast(`앞으로 올리는 ${mode === 'roll20' ? 'Roll20' : '코코포리아'} 로그에 이 탭·디자인 설정이 적용돼요.`);
   };
   resolvePrivateImages(box);
   box.querySelector('[data-k=confirm]')?.addEventListener('change', (e) => {
@@ -686,7 +766,7 @@ function panelTabs(box) {
   };
 }
 
-// ---------- 캐릭터 (코코포리아) ----------
+// ---------- 캐릭터 (발언자 · 스탠딩 · 이미지) ----------
 let charStore = {};        // 캐릭터 보관함 (열 때 불러옴)
 let storeDirty = false;    // 보관함에 저장할 변경이 있음
 function speakerDefaults() {
@@ -754,13 +834,112 @@ async function chooseImage(how, privacy) {
   return null;
 }
 
+// ---------- 이미지 한 줄 (이미지 탭 방식: 썸네일 + 정보 + 버튼) ----------
+const scopeRefs = new Map();   // 목록 키 → 이미지 ref 배열
+function imageRowsHtml(key, refs, counts, { scope, name = '' }) {
+  scopeRefs.set(key, refs);
+  if (!refs.length) return '<p class="hint">이미지가 없어요.</p>';
+  return `<ul class="image-list compact" data-key="${esc(key)}" data-scope="${scope}" data-name="${esc(name)}">${refs.map((ref, i) => {
+    const kind = refKind(ref);
+    const bad = kind === 'external' || kind === 'embedded';
+    const pref = kind === 'private' ? 'private' : (log.imagePrivacy?.[ref] || CONFIG.DEFAULT_IMAGE_PRIVACY);
+    return `
+    <li data-i="${i}">
+      <img ${thumb(ref)} alt="" loading="lazy">
+      <div class="image-info">
+        <div class="row"><span class="badge kind-${kind}">${KIND_LABEL[kind]}</span><span class="meta">${counts.get(ref) || 0}번 사용</span></div>
+        <div class="meta ellipsis" title="${esc(ref)}">${esc(ref.startsWith(EMBED_PREFIX) ? '파일 안에 든 이미지' : ref)}</div>
+        <div class="row">
+          ${kind === 'public' ? '<button class="btn small" data-act="to-private">🔒 비공개로</button>' : ''}
+          ${kind === 'private' ? '<button class="btn small" data-act="to-public">공개로</button>' : ''}
+          ${kind === 'external' ? '<button class="btn small" data-act="retry">다시 가져오기</button>' : ''}
+          <label class="btn small">${bad ? '파일로 채우기' : '파일로 교체'}<input type="file" accept="image/*" data-act="file" hidden></label>
+          <select data-act="privacy" title="파일로 올릴 때">
+            <option value="public"${pref === 'public' ? ' selected' : ''}>공개</option>
+            <option value="private"${pref === 'private' ? ' selected' : ''}>🔒 비공개</option>
+          </select>
+          <button class="btn small" data-act="pick" title="저장소에 있는 이미지 중에서 고르기">저장소에서</button>
+        </div>
+        <div class="row"><input type="text" data-act="url-input" placeholder="다른 이미지 주소로 바꾸기"><button class="btn small" data-act="url">적용</button></div>
+      </div>
+    </li>`;
+  }).join('')}</ul>`;
+}
+
+// 이미지 줄의 버튼들. 스탠딩 목록에서 바꾸면 그 캐릭터의 대사에만 적용된다.
+function bindImageRows(box) {
+  const target = (e) => {
+    const li = e.target.closest('li[data-i]');
+    const ul = li?.closest('ul[data-key]');
+    if (!ul) return null;
+    return { li, ref: scopeRefs.get(ul.dataset.key)[Number(li.dataset.i)], standing: ul.dataset.scope === 'standing', name: ul.dataset.name };
+  };
+  const apply = (t, newRef) => {
+    if (t.standing) replaceStanding(t.name, t.ref, newRef);
+    else change(() => replaceWithUrl(log, t.ref, newRef), { all: true });
+  };
+  box.addEventListener('click', async (e) => {
+    const act = e.target.dataset.act;
+    if (!['to-private', 'to-public', 'retry', 'url', 'pick'].includes(act)) return;
+    const t = target(e);
+    if (!t) return;
+    if (act === 'url') {
+      const url = t.li.querySelector('[data-act=url-input]').value.trim();
+      if (url) apply(t, url);
+    }
+    if (act === 'pick') {
+      const r = await pickRepoImage({ fromLog: true });
+      if (r) apply(t, r);
+    }
+    if (act === 'to-private') {
+      if (!confirm('이 이미지를 비공개 사본으로 바꿀까요?\n이 로그의 모든 곳에 적용되고, 이미 공개 저장소에 올라간 기록은 남아요.')) return;
+      await runAndSave('이미지 비공개 전환', (p) => { p('비공개로 옮기는 중…'); return changePrivacy(log, t.ref, 'private'); });
+    }
+    if (act === 'to-public') {
+      if (!confirm('이 이미지를 공개할까요? 공개한 뒤에는 완전히 되돌릴 수 없어요.')) return;
+      await runAndSave('이미지 공개 전환', (p) => { p('공개 저장소로 옮기는 중…'); return changePrivacy(log, t.ref, 'public'); });
+    }
+    if (act === 'retry') {
+      let got = false;
+      await runAndSave('이미지 다시 가져오기', async (p) => { p('가져오는 중…'); got = await retryImage(log, t.ref); });
+      if (!got) toast('이번에도 가져오지 못했어요. 이미지를 직접 저장해서 "파일로 채우기"를 써 주세요.', true);
+    }
+  });
+  box.addEventListener('change', async (e) => {
+    const act = e.target.dataset.act;
+    if (act !== 'privacy' && act !== 'file') return;
+    const t = target(e);
+    if (!t) return;
+    if (act === 'privacy') { log.imagePrivacy[t.ref] = e.target.value; return; }
+    const file = e.target.files[0];
+    if (!file) return;
+    const privacy = t.li.querySelector('[data-act=privacy]').value;
+    if (t.standing) {
+      const res = await busy((p) => storeImages([{ key: 's', blob: file, privacy, name: file.name }], p));
+      if (res) { replaceStanding(t.name, t.ref, res.s); toast('스탠딩을 바꿨어요. 로그도 저장해 주세요.'); }
+    } else {
+      await runAndSave('이미지 교체', (p) => { p('이미지 올리는 중…'); return replaceWithFile(log, t.ref, file, privacy); });
+    }
+  });
+}
+
 function panelChars(box) {
   const defs = speakerDefaults();
   let names = Object.keys(defs);
   if (charSort === 'name') names = [...names].sort((a, b) => a.localeCompare(b, 'ko'));
   const narrNames = log.narrators.map((n) => n.name);
   const stored = Object.keys(charStore || {}).sort((a, b) => a.localeCompare(b, 'ko'));
+  const counts = collectImageRefs(log);
+  // 스탠딩이 아닌 이미지 (본문 이미지·삽화·대표 이미지)
+  const avatarRefs = new Set(log.messages.filter((m) => m.kind === 'message' && m.avatar).map((m) => m.avatar));
+  Object.values(log.speakers).forEach((sp) => sp.avatar && avatarRefs.add(sp.avatar));
+  const otherRefs = [...counts.keys()].filter((r) => !avatarRefs.has(r));
+  const failed = [...counts.keys()].filter((r) => ['external', 'embedded'].includes(refKind(r))).length;
+  scopeRefs.clear();
+
   box.innerHTML = `
+    ${failed ? `<div class="notice">⚠ 보관되지 않은 이미지가 ${failed}개 있어요. 아래 목록에서 <b>⚠ 보관 안 됨</b> 표시가 붙은 이미지를 파일로 채워 주세요.</div>` : ''}
+    ${mode === 'ccfolia' ? `
     <h4>나레이션 캐릭터</h4>
     <p class="hint">고른 캐릭터의 대사는 이름·스탠딩 없이 굵은 대사만 보여요. 여러 명을 고를 수 있고, 캐릭터마다 출력 방식을 따로 정할 수 있어요.</p>
     <div class="narr-cards">${log.narrators.map((n, i) => `
@@ -778,58 +957,46 @@ function panelChars(box) {
         <label class="check"><input type="checkbox" class="switch" data-n="split"${n.split ? ' checked' : ''}> 나레이션 문단 자동 나누기</label>
         <label class="check"><input type="checkbox" class="switch" data-n="inSecret"${n.inSecret ? ' checked' : ''}> 비밀탭에도 적용</label>
       </div>`).join('')}</div>
-    <button class="btn small wide-btn" id="p-addnarr">＋ 나레이션 캐릭터 추가</button>
+    <button class="btn small wide-btn" id="p-addnarr">＋ 나레이션 캐릭터 추가</button>` : ''}
 
     <div class="row between"><h4>발언자 목록</h4>
       <button class="btn small ghost" id="p-sort">⇅ ${charSort === 'appear' ? '등장순' : '이름순'}</button></div>
     <p class="hint">토글을 끄면 그 캐릭터의 대사가 출력에서 빠져요. <b>Alt+클릭</b>하면 그 캐릭터만 남기고, 다시 Alt+클릭하면 모두 켜져요.<br>
-    여기서 바꾼 <b>이름 색·스탠딩은 캐릭터 보관함에 자동으로 기록</b>되고(로그를 저장할 때 함께 저장), 같은 이름의 캐릭터가 나오는 로그에 자동으로 적용돼요.</p>
+    여기서 바꾼 <b>이름 색·스탠딩은 캐릭터 보관함에 자동으로 기록</b>되고(로그를 저장할 때 함께 저장), 같은 이름의 캐릭터가 나오는 로그에 자동으로 적용돼요.<br>
+    🔒 비공개 이미지는 이 보관함에서만 보이고 공유본에서는 빠져요.</p>
     <div class="row"><input type="text" id="p-newchar" placeholder="추가할 캐릭터 이름 입력…"><button class="btn small primary" id="p-addchar">＋ 추가</button></div>
-    <div class="row"><span class="meta">새로 올리는 이미지:</span>
-      <select id="p-avpriv"><option value="public">공개</option><option value="private">🔒 비공개</option></select></div>
     <div class="speakers">${names.map((name) => {
       const df = defs[name];
       const sp = log.speakers[name] || {};
       const visible = sp.visible !== false;
       const sts = standingsOf(name);
       return `<div class="speaker${visible ? '' : ' off'}" data-name="${esc(name)}">
-        <input type="checkbox" class="switch" data-sp="visible"${visible ? ' checked' : ''} title="출력에 표시 (Alt+클릭: 이 캐릭터만)">
-        <div class="speaker-main">
-          <div class="row speaker-top">
-            <label class="speaker-avatar-slot" title="모든 대사에 같은 스탠딩: 파일 올리기">
+        <div class="row speaker-top">
+          <input type="checkbox" class="switch" data-sp="visible"${visible ? ' checked' : ''} title="출력에 표시 (Alt+클릭: 이 캐릭터만)">
           <img class="speaker-avatar" ${thumb(sp.avatar || df.avatar)} alt="">
-          <span class="plus">＋</span>
-          <input type="file" accept="image/*" data-sp="file" hidden>
-        </label>
-            <b class="speaker-name">${esc(name)}</b>
-            <button class="icon-btn" data-sp="rename" title="이름 바꾸기 (모든 대사에 적용)">✎</button>
-            ${narrNames.includes(name) ? '<span class="badge">나레이션</span>' : ''}
-            ${charStore?.[name] ? '<span class="badge share" title="캐릭터 보관함에 있어요">📦</span>' : ''}
-            <span class="meta">${df.count}개</span>
-          </div>
-          <div class="row">
-            <input type="color" value="${toHex(sp.color || df.color)}" data-sp="color" title="이름 색">
-            <input type="text" value="${esc(sp.avatar || '')}" placeholder="모든 대사에 같은 스탠딩 (비우면 대사별)" data-sp="avatar">
-            <button class="btn small ghost" data-sp="pick-all" title="저장소에서 고르기">🗂</button>
-          </div>
-          <details class="standings" data-name="${esc(name)}"${openGalleries.has(name) ? ' open' : ''}>
-            <summary>스탠딩 이미지 ${sts.length}개 보기·교체</summary>
-            ${sp.avatar ? '<p class="hint">지금은 위에서 정한 "모든 대사에 같은 스탠딩"이 쓰이고 있어요. 대사별 스탠딩을 쓰려면 위 칸을 비워 주세요.</p>' : ''}
-            <div class="standing-grid">${sts.map(([ref, cnt], k) => `
-              <div class="standing" data-k="${k}">
-                <img ${thumb(ref)} alt="" loading="lazy">
-                <span class="meta">${cnt}번 사용</span>
-                <div class="standing-btns">
-                  <label class="btn small" title="파일로 교체">파일<input type="file" accept="image/*" data-st="file" hidden></label>
-                  <button class="btn small" data-st="url" title="이미지 주소로 교체">주소</button>
-                  <button class="btn small" data-st="pick" title="저장소에 있는 이미지 중에서 고르기">저장소</button>
-                </div>
-              </div>`).join('') || '<p class="hint">이 캐릭터는 스탠딩 이미지가 없어요.</p>'}</div>
-          </details>
-          <div class="row"><button class="btn small ghost" data-sp="reset" title="색·스탠딩 덮어쓰기를 지우고 원래 로그 값으로">기본값</button></div>
+          <b class="speaker-name">${esc(name)}</b>
+          <button class="icon-btn" data-sp="rename" title="이름 바꾸기 (모든 대사에 적용)">✎</button>
+          ${narrNames.includes(name) ? '<span class="badge">나레이션</span>' : ''}
+          ${charStore?.[name] ? '<span class="badge share" title="캐릭터 보관함에 있어요">📦</span>' : ''}
+          <span class="meta">${df.count}개</span>
         </div>
+        <div class="row">
+          <input type="color" value="${toHex(sp.color || df.color)}" data-sp="color" title="이름 색">
+          <input type="text" value="${esc(sp.avatar || '')}" placeholder="공통 스탠딩 주소 (비우면 대사별)" title="모든 대사에 같은 스탠딩을 쓸 때만 넣어요" data-sp="avatar">
+          <label class="btn small" title="모든 대사에 같은 스탠딩: 파일 올리기">파일<input type="file" accept="image/*" data-sp="file" hidden></label>
+          <button class="btn small" data-sp="pick-all" title="저장소에서 고르기">저장소에서</button>
+          <button class="btn small ghost" data-sp="reset" title="색·스탠딩 덮어쓰기를 지우고 원래 로그 값으로">기본값</button>
+        </div>
+        <details class="standings" data-name="${esc(name)}"${openGalleries.has(name) ? ' open' : ''}>
+          <summary>스탠딩 이미지 ${sts.length}개 보기·교체</summary>
+          ${sp.avatar ? '<p class="hint">지금은 위에서 정한 "모든 대사에 같은 스탠딩"이 쓰이고 있어요. 대사별 스탠딩을 쓰려면 위 칸을 비워 주세요.</p>' : ''}
+          ${imageRowsHtml(`st:${name}`, sts.map(([r]) => r), new Map(sts), { scope: 'standing', name })}
+        </details>
       </div>`;
     }).join('')}</div>
+
+    <h4>그 밖의 이미지 <small>본문 이미지·삽화·대표 이미지 ${otherRefs.length}개</small></h4>
+    ${imageRowsHtml('other', otherRefs, counts, { scope: 'other' })}
 
     <h4>캐릭터 보관함 <small>${stored.length}명 저장됨${storeDirty ? ' · 저장 대기 중 •' : ''}</small></h4>
     <p class="hint">보관함은 비공개 저장소에 있어서 다른 로그·다른 기기에서도 쓰여요.</p>
@@ -842,22 +1009,26 @@ function panelChars(box) {
         <button class="icon-btn" data-del="${esc(n)}" title="보관함에서 지우기">✕</button></li>`;
     }).join('')}</ul>`;
 
+  bindImageRows(box);
+
   // ----- 나레이션 카드 -----
   const cards = box.querySelector('.narr-cards');
-  cards.onchange = (e) => {
-    const i = Number(e.target.closest('.narr-card').dataset.i);
-    const k = e.target.dataset.n;
-    if (k === 'name') change(() => { log.narrators[i].name = e.target.value; }, { all: true });
-    if (k === 'split' || k === 'inSecret') change(() => { log.narrators[i][k] = e.target.checked; });
-  };
-  cards.onclick = (e) => {
-    const card = e.target.closest('.narr-card');
-    if (!card) return;
-    const i = Number(card.dataset.i);
-    if (e.target.dataset.style) change(() => { log.narrators[i].style = e.target.dataset.style; }, { all: true });
-    if (e.target.dataset.n === 'remove') change(() => { log.narrators.splice(i, 1); }, { all: true });
-  };
-  box.querySelector('#p-addnarr').onclick = () => change(() => { log.narrators.push(newNarrator()); }, { all: true });
+  if (cards) {
+    cards.onchange = (e) => {
+      const i = Number(e.target.closest('.narr-card').dataset.i);
+      const k = e.target.dataset.n;
+      if (k === 'name') change(() => { log.narrators[i].name = e.target.value; }, { all: true });
+      if (k === 'split' || k === 'inSecret') change(() => { log.narrators[i][k] = e.target.checked; });
+    };
+    cards.onclick = (e) => {
+      const card = e.target.closest('.narr-card');
+      if (!card) return;
+      const i = Number(card.dataset.i);
+      if (e.target.dataset.style) change(() => { log.narrators[i].style = e.target.dataset.style; }, { all: true });
+      if (e.target.dataset.n === 'remove') change(() => { log.narrators.splice(i, 1); }, { all: true });
+    };
+    box.querySelector('#p-addnarr').onclick = () => change(() => { log.narrators.push(newNarrator()); }, { all: true });
+  }
 
   // ----- 발언자 목록 -----
   box.querySelector('#p-sort').onclick = () => { charSort = charSort === 'appear' ? 'name' : 'appear'; drawPanel(); };
@@ -867,12 +1038,7 @@ function panelChars(box) {
     if (defs[n]) return toast('이미 있는 캐릭터예요.', true);
     change(() => { log.speakers[n] = { color: '', avatar: '' }; applyStoredCharacters(log, charStore); }, { all: true });
   };
-  const privacy = () => box.querySelector('#p-avpriv').value;
   const spOf = (name) => (log.speakers[name] ||= { color: '', avatar: '' });
-  const upload = async (file) => {
-    const res = await busy((p) => storeImages([{ key: 'a', blob: file, privacy: privacy(), name: file.name }], p));
-    return res?.a || null;
-  };
   const list = box.querySelector('.speakers');
   list.addEventListener('toggle', (e) => {
     const d = e.target.closest?.('details.standings');
@@ -880,9 +1046,9 @@ function panelChars(box) {
   }, true);
   list.addEventListener('click', async (e) => {
     const row = e.target.closest('.speaker');
-    if (!row) return;
-    const name = row.dataset.name;
     const k = e.target.dataset.sp;
+    if (!row || !k) return;
+    const name = row.dataset.name;
     if (k === 'visible' && e.altKey) {
       e.preventDefault();
       change(() => soloToggle(names, (x) => log.speakers[x]?.visible !== false, (x, on) => { spOf(x).visible = on; }, name), { all: true });
@@ -893,32 +1059,22 @@ function panelChars(box) {
     }
     if (k === 'reset') change(() => { const v = log.speakers[name]?.visible; delete log.speakers[name]; if (v === false) spOf(name).visible = false; }, { all: true });
     if (k === 'pick-all') {
-      const ref = await pickRepoImage();
+      const ref = await pickRepoImage({ fromLog: true });
       if (ref) change(() => { spOf(name).avatar = ref; recordAvatar(name, ref); }, { all: true });
-    }
-    const st = e.target.dataset.st;
-    if (st === 'url' || st === 'pick') {
-      const old = standingsOf(name)[Number(e.target.closest('.standing').dataset.k)][0];
-      const ref = await chooseImage(st);
-      if (ref) replaceStanding(name, old, ref);
     }
   });
   list.addEventListener('change', async (e) => {
     const row = e.target.closest('.speaker');
-    if (!row) return;
-    const name = row.dataset.name;
     const k = e.target.dataset.sp;
+    if (!row || !k) return;
+    const name = row.dataset.name;
     if (k === 'visible') change(() => { spOf(name).visible = e.target.checked; }, { all: true });
     if (k === 'color') change(() => { spOf(name).color = e.target.value; recordColor(name, e.target.value); }, { all: true });
     if (k === 'avatar') change(() => { spOf(name).avatar = e.target.value.trim(); recordAvatar(name, e.target.value.trim()); }, { all: true });
     if (k === 'file' && e.target.files[0]) {
-      const ref = await upload(e.target.files[0]);
-      if (ref) change(() => { spOf(name).avatar = ref; recordAvatar(name, ref); }, { all: true });
-    }
-    if (e.target.dataset.st === 'file' && e.target.files[0]) {
-      const old = standingsOf(name)[Number(e.target.closest('.standing').dataset.k)][0];
-      const ref = await upload(e.target.files[0]);
-      if (ref) replaceStanding(name, old, ref);
+      const file = e.target.files[0];
+      const res = await busy((p) => storeImages([{ key: 'a', blob: file, privacy: CONFIG.DEFAULT_IMAGE_PRIVACY, name: file.name }], p));
+      if (res) { change(() => { spOf(name).avatar = res.a; recordAvatar(name, res.a); }, { all: true }); toast('스탠딩을 올렸어요. 로그도 저장해 주세요.'); }
     }
   });
 
@@ -1076,24 +1232,13 @@ function panelDesign(box) {
   box.querySelector('#p-font').onchange = (e) => change(() => { log.design.font = e.target.value; });
   box.querySelector('#p-size').oninput = (e) => { box.querySelector('#p-size-v').textContent = `${e.target.value}px`; };
   box.querySelector('#p-size').onchange = (e) => change(() => { log.design.fontSize = Number(e.target.value); });
-  box.querySelector('#p-remember').onclick = async () => {
-    const ok = await busy(async (p) => {
-      p('기본값으로 저장하는 중…');
-      const s = await loadSettings();
-      s.designDefaults ||= {};
-      s.designDefaults[designGroup(log.source)] = { ...log.design };
-      await saveSettings(s);
-      return true;
-    });
-    if (ok) toast(`앞으로 올리는 ${mode === 'roll20' ? 'Roll20' : '코코포리아'} 로그에 이 디자인이 적용돼요.`);
-  };
 }
 function fontControls(d) {
   return `
     <h4>글꼴</h4>
     <select id="p-font">${FONTS.map((f) => `<option value="${esc(f.value)}"${d.font === f.value ? ' selected' : ''}>${esc(f.label)}</option>`).join('')}</select>
     <div class="row"><span class="meta">전체 크기</span><input type="range" id="p-size" min="12" max="22" value="${d.fontSize || 15}"><span id="p-size-v" class="meta">${d.fontSize || 15}px</span></div>
-    <button class="btn small" id="p-remember">💾 이 디자인을 새 로그 기본값으로 기억하기</button>`;
+    <p class="hint">이 설정을 앞으로 올리는 로그에도 쓰려면 <b>기본</b> 메뉴의 "새 로그 기본값으로 기억하기"를 눌러 주세요.</p>`;
 }
 
 // ---------- 일괄 편집 (Roll20) ----------
@@ -1116,7 +1261,7 @@ function panelBulk(box) {
     <h4>연속된 메시지 사이 구분선 삭제</h4>
     ${sw('mergeConsecutive', log.design.mergeConsecutive, '이름·아바타 반복 없애기', '한 캐릭터가 연속으로, 또는 시간을 두고 이어서 쓴 메시지에 구분선·이름·아바타가 반복되는 부분을 없애요.')}
     <p class="hint">실수로 지웠다면 ↶ 실행 취소로 되돌릴 수 있어요.</p>`;
-  box.querySelector('#b-images').onclick = () => { panel = 'images'; drawPanel(); };
+  box.querySelector('#b-images').onclick = () => { panel = 'chars'; drawPanel(); };
   box.querySelector('#b-delwho').onclick = () => {
     const n = box.querySelector('#b-who').value;
     const c = log.messages.filter((m) => m.kind === 'message' && m.name === n).length;
@@ -1142,75 +1287,6 @@ async function runAndSave(label, fn) {
   });
   if (ok) { setDirty(false); drawAll(); }
   return ok;
-}
-
-function panelImages(box) {
-  const counts = collectImageRefs(log);
-  const refs = [...counts.keys()];
-  box.innerHTML = `
-    <p class="hint">🔒 비공개 이미지는 이 보관함에서만 보이고 공유본에서는 빠져요.
-    공개 이미지를 비공개로 바꿔도 <b>이미 공개 저장소에 올라간 기록은 남아요.</b></p>
-    <ul class="image-list compact">
-      ${refs.map((ref, i) => {
-        const kind = refKind(ref);
-        const bad = kind === 'external' || kind === 'embedded';
-        const pref = log.imagePrivacy?.[ref] || CONFIG.DEFAULT_IMAGE_PRIVACY;
-        return `
-        <li data-i="${i}">
-          <img ${thumb(ref)} alt="" loading="lazy">
-          <div class="image-info">
-            <div><span class="badge kind-${kind}">${KIND_LABEL[kind]}</span> <span class="meta">${counts.get(ref)}번 사용</span></div>
-            <div class="meta ellipsis" title="${esc(ref)}">${esc(ref.startsWith(EMBED_PREFIX) ? '파일 안에 든 아이콘' : ref)}</div>
-            <div class="row">
-              ${kind === 'public' ? '<button class="btn small" data-act="to-private">🔒 비공개로</button>' : ''}
-              ${kind === 'private' ? '<button class="btn small" data-act="to-public">공개로</button>' : ''}
-              ${kind === 'external' ? '<button class="btn small" data-act="retry">다시 가져오기</button>' : ''}
-              <select data-act="privacy">
-                <option value="public"${pref === 'public' && kind !== 'private' ? ' selected' : ''}>공개</option>
-                <option value="private"${pref === 'private' || kind === 'private' ? ' selected' : ''}>🔒 비공개</option>
-              </select>
-              <label class="btn small">${bad ? '파일로 채우기' : '파일로 교체'}<input type="file" accept="image/*" data-act="file" hidden></label>
-            </div>
-            <div class="row"><input type="text" data-act="url-input" placeholder="다른 이미지 주소로 바꾸기"><button class="btn small" data-act="url">적용</button></div>
-          </div>
-        </li>`;
-      }).join('') || '<li class="hint">이미지가 없어요.</li>'}
-    </ul>`;
-
-  box.onclick = async (e) => {
-    const act = e.target.dataset.act;
-    const li = e.target.closest('li[data-i]');
-    if (!li || !['to-private', 'to-public', 'retry', 'url'].includes(act)) return;
-    const ref = refs[Number(li.dataset.i)];
-    if (act === 'url') {
-      const url = li.querySelector('[data-act=url-input]').value.trim();
-      if (!url) return;
-      change(() => replaceWithUrl(log, ref, url), { all: true });
-    }
-    if (act === 'to-private') {
-      if (!confirm('이 이미지를 비공개 사본으로 바꿀까요?\n이미 공개 저장소에 올라간 기록은 남아요.')) return;
-      await runAndSave('이미지 비공개 전환', (p) => { p('비공개로 옮기는 중…'); return changePrivacy(log, ref, 'private'); });
-    }
-    if (act === 'to-public') {
-      if (!confirm('이 이미지를 공개할까요? 공개한 뒤에는 완전히 되돌릴 수 없어요.')) return;
-      await runAndSave('이미지 공개 전환', (p) => { p('공개 저장소로 옮기는 중…'); return changePrivacy(log, ref, 'public'); });
-    }
-    if (act === 'retry') {
-      let got = false;
-      await runAndSave('이미지 다시 가져오기', async (p) => { p('가져오는 중…'); got = await retryImage(log, ref); });
-      if (!got) toast('이번에도 가져오지 못했어요. 이미지를 직접 저장해서 "파일로 채우기"를 써 주세요.', true);
-    }
-  };
-  box.onchange = async (e) => {
-    const li = e.target.closest('li[data-i]');
-    if (!li) return;
-    const ref = refs[Number(li.dataset.i)];
-    if (e.target.dataset.act === 'privacy') { log.imagePrivacy[ref] = e.target.value; return; }
-    if (e.target.dataset.act === 'file' && e.target.files[0]) {
-      const privacy = li.querySelector('[data-act="privacy"]').value;
-      await runAndSave('이미지 교체', (p) => { p('이미지 올리는 중…'); return replaceWithFile(log, ref, e.target.files[0], privacy); });
-    }
-  };
 }
 
 // ================= 공유 · 원본 =================

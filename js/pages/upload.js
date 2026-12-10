@@ -46,7 +46,17 @@ $('#btn-parse').addEventListener('click', async () => {
     const bytes = await file.arrayBuffer();
     const { log, embedded } = parseLogFile(bytes, file.name);
     // "새 로그 기본값으로 기억하기"로 저장한 디자인이 있으면 적용
-    Object.assign(log.design, settings.designDefaults?.[designGroup(log.source)] || {});
+    const g = designGroup(log.source);
+    const def = settings.defaults?.[g];
+    if (def) {
+      Object.assign(log.design, def.design || {});
+      for (const k of ['showNameOn', 'showName', 'mergeSpeaker', 'mergeTab']) {
+        if (def.tabOptions?.[k] !== undefined) log.tabOptions[k] = typeof def.tabOptions[k] === 'object' ? { ...log.tabOptions[k], ...def.tabOptions[k] } : def.tabOptions[k];
+      }
+      for (const t of log.tabs) if (def.tabSettings?.[t]) log.tabSettings[t] = { ...def.tabSettings[t] };
+    } else {
+      Object.assign(log.design, settings.designDefaults?.[g] || {});   // 예전 버전에서 저장한 기본값
+    }
     // 캐릭터 보관함에 있는 같은 이름 캐릭터의 이름 색·스탠딩 적용 (이미 보관된 이미지는 다시 올리지 않음)
     const applied = applyStoredCharacters(log, charStore);
     const choices = {};

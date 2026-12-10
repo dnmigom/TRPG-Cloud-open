@@ -5,6 +5,9 @@ import { esc } from '../parsers/common.js';
 import { MISSING_SRC } from './private-images.js';
 
 export const $ = (sel, root = document) => root.querySelector(sel);
+
+// 사이트 버전: 고친 파일이 제대로 올라갔는지 확인할 때 (머리글 오른쪽 끝에 보여요)
+export const APP_VERSION = '2026.12.10-g';
 const THEME_KEY = 'trpg-log:theme';
 
 export function getTheme() {
@@ -28,6 +31,7 @@ export function setupPage(active, { minimal = false } = {}) {
     <div class="header-actions">
       <button class="btn ghost" id="btn-theme"></button>
       ${minimal ? '' : '<button class="btn ghost" id="btn-settings"></button>'}
+      <span class="app-ver" title="사이트 버전">v${APP_VERSION}</span>
     </div>`;
   document.body.prepend(header);
   document.body.insertAdjacentHTML('beforeend', `
