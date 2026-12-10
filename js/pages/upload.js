@@ -3,7 +3,8 @@ import { CONFIG } from '../../config.js';
 import { getToken } from '../core/github.js';
 import { parseLogFile, SOURCES } from '../parsers/detect.js';
 import { collectImageRefs, refKind, migrateImages, EMBED_PREFIX } from '../core/images.js';
-import { loadIndex, saveLog, newLogId, loadSettings, designGroup } from '../core/store.js';
+import { loadIndex, saveLog, newLogId, loadSettings, designGroup, loadCharacters } from '../core/store.js';
+import { applyStoredCharacters } from '../core/characters.js';
 import { renderBlock, decorate, applyDesign, esc } from '../core/render.js';
 import { MISSING_SRC } from '../core/private-images.js';
 import { $, setupPage, toast, busy, getTheme } from '../core/ui.js';
@@ -34,7 +35,9 @@ loadIndex().then((list) => {
 
 let state = null; // { log, embedded, bytes, file, choices, replacements }
 let settings = {};
+let charStore = {};
 loadSettings().then((s) => { settings = s || {}; }).catch(() => {});
+loadCharacters().then((c) => { charStore = c || {}; }).catch(() => {});
 
 $('#btn-parse').addEventListener('click', async () => {
   const file = $('#file').files[0];
@@ -44,11 +47,13 @@ $('#btn-parse').addEventListener('click', async () => {
     const { log, embedded } = parseLogFile(bytes, file.name);
     // "새 로그 기본값으로 기억하기"로 저장한 디자인이 있으면 적용
     Object.assign(log.design, settings.designDefaults?.[designGroup(log.source)] || {});
+    // 캐릭터 보관함에 있는 같은 이름 캐릭터의 이름 색·스탠딩 적용 (이미 보관된 이미지는 다시 올리지 않음)
+    const applied = applyStoredCharacters(log, charStore);
     const choices = {};
     for (const ref of collectImageRefs(log).keys()) {
       if (['external', 'embedded'].includes(refKind(ref))) choices[ref] = CONFIG.DEFAULT_IMAGE_PRIVACY;
     }
-    state = { log, embedded, bytes, file, choices, replacements: {} };
+    state = { log, embedded, bytes, file, choices, replacements: {}, applied };
     showStep2();
   } catch (e) {
     toast(e.message, true);
@@ -88,6 +93,7 @@ function showStep2() {
     <div class="summary">
       <div><b>${esc(SOURCES[log.source].label)}</b> · 메시지 ${log.messages.length}개 · 탭 ${log.tabs.map(esc).join(', ')}</div>
       <div class="meta">등장: ${names.map(esc).join(', ')}</div>
+      ${state.applied.length ? `<div class="meta">📦 캐릭터 보관함 적용: ${state.applied.map(esc).join(', ')}</div>` : ''}
     </div>
 
     <h3>이미지 ${refs.length}개 <small>— 공개 여부를 정하고, 필요하면 새 이미지로 바꿔 주세요</small></h3>

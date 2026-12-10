@@ -1,3 +1,11 @@
+/* ===== 직접 올리는 글꼴 (fonts 폴더) ===== */
+@font-face {
+  font-family: 'ChosunilboNM';
+  src: local('ChosunilboNM'), local('조선일보명조'),
+       url('../fonts/ChosunilboNM.ttf') format('truetype');
+  font-display: swap;
+}
+
 /* ===== 테마 ===== */
 :root, [data-theme="light"] {
   --bg: #f3f1ee; --card: #ffffff; --text: #2b2b2b; --muted: #8a857f; --line: #e5e0da;
@@ -344,3 +352,37 @@ code { background: var(--roll-bg); padding: 0 4px; border-radius: 4px; }
 .speaker-avatar-slot .plus { position: absolute; right: -4px; bottom: -4px; width: 18px; height: 18px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 12px; display: grid; place-items: center; }
 .color-fmt { position: relative; display: inline-flex; align-items: center; }
 .color-fmt input[type="color"] { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+
+/* 탭이 바뀌는 곳: 구분선 설정과 상관없이 항상 표시 */
+.blk.tab-break { border-top: 2px dashed color-mix(in srgb, var(--accent) 55%, var(--line)) !important; margin-top: 6px; padding-top: 4px; }
+/* 나레이션 대사는 항상 굵게 */
+.msg.narr .msg-text { font-weight: 700; }
+/* 잡담 탭은 스탠딩 없이 이름과 대사만 */
+.msg.tabtype-chat { gap: 0; }
+
+/* 발언자별 스탠딩 목록 */
+.standings { border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
+.standings summary { cursor: pointer; font-size: 13px; color: var(--accent); }
+.standing-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 8px; margin-top: 8px; }
+.standing { display: grid; gap: 4px; justify-items: center; padding: 6px; border-radius: 8px; background: var(--roll-bg); }
+.standing img { width: 72px; height: 72px; object-fit: cover; border-radius: 6px; background: var(--card); }
+.standing-btns { display: flex; flex-wrap: wrap; gap: 3px; justify-content: center; }
+.standing-btns .btn { padding: 2px 6px; font-size: 11px; }
+
+/* 캐릭터 보관함 목록 */
+.stored-list { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 4px; }
+.stored-list li { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.stored-list .meta { flex: 1; }
+.swatch { width: 14px; height: 14px; border-radius: 4px; border: 1px solid var(--line); flex: none; }
+
+/* 저장소 이미지 고르기 */
+#pk-body { max-height: 55vh; overflow: auto; }
+.pick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.pick { padding: 0; border: 2px solid transparent; border-radius: 8px; background: var(--roll-bg); cursor: pointer; aspect-ratio: 1; overflow: hidden; }
+.pick img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pick.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+
+.speaker-top { flex-wrap: nowrap; }
+.speaker-top .speaker-avatar { width: 38px; height: 38px; }
+.speaker-main { min-width: 0; }
+.speaker-main .row input[type="text"] { min-width: 0; }

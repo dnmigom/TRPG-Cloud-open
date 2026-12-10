@@ -114,6 +114,16 @@ export async function commitFiles(repo, files, message) {
   return commit.sha;
 }
 
+// ---------- 저장소 안 파일 목록 ----------
+// 반환: { commitSha, paths: [...] }  (prefix로 시작하는 파일만)
+export async function listFiles(repo, prefix = '') {
+  const ref = await (await api(`${base(repo)}/git/ref/heads/${CONFIG.BRANCH}`)).json();
+  const commitSha = ref.object.sha;
+  const tree = await (await api(`${base(repo)}/git/trees/${commitSha}?recursive=1`)).json();
+  const paths = (tree.tree || []).filter((e) => e.type === 'blob' && e.path.startsWith(prefix)).map((e) => e.path);
+  return { commitSha, paths };
+}
+
 // ---------- 공개 이미지 주소 ----------
 // 커밋에 고정된 jsDelivr 주소: 한 번 만들어지면 바뀌지 않아 빠르고 안정적
 export function cdnUrl(repo, path, commitSha) {

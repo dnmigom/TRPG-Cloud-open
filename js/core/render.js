@@ -2,7 +2,7 @@
 import { esc } from '../parsers/common.js';
 import { PRIVATE_PREFIX, EMBED_PREFIX } from './images.js';
 import { LOCK_SRC, MISSING_SRC, resolvePrivateImages } from './private-images.js';
-import { tabSetting, TAB_TYPES, speakerVisible } from './model.js';
+import { tabSetting, TAB_TYPES, speakerVisible, FONTS } from './model.js';
 
 export { esc };
 
@@ -70,7 +70,7 @@ export const messageTheme = (log, readerTheme) => log.design?.theme || readerThe
 
 const loadedFonts = new Set();
 function loadFont(name) {
-  if (!name || loadedFonts.has(name)) return;
+  if (!name || loadedFonts.has(name) || FONTS.find((f) => f.value === name)?.local) return;
   loadedFonts.add(name);
   const link = document.createElement('link');
   link.rel = 'stylesheet';
@@ -114,8 +114,9 @@ export function decorate(log, items) {
   const roll20 = log.source?.startsWith('roll20');
   return items.map((m, i) => {
     const prev = items[i - 1];
-    const d = { m, cont: false, joinPrev: false };
+    const d = { m, cont: false, joinPrev: false, tabBreak: false };
     if (m.kind !== 'message' || !prev || prev.kind !== 'message') return d;
+    d.tabBreak = prev.tab !== m.tab;   // 탭이 바뀌는 곳에는 항상 구분선
     const ts = tabSetting(log, m.tab);
     const sameTab = prev.tab === m.tab;
     if (roll20) {
@@ -163,7 +164,8 @@ function messageHtml(log, d, { theme, embedded }) {
     d.cont && 'cont', d.joinPrev && 'join-prev', m.mine && 'mine', isOff(log, m) && 'is-hidden',
     narr && `narr narr-${narr.style}`, narr?.split && 'narr-split',
   ].filter(Boolean).join(' ');
-  const avatarHtml = narr || desc ? ''
+  const chat = ts.type === 'chat';   // 잡담 탭: 스탠딩 없이 이름과 대사만
+  const avatarHtml = narr || desc || chat ? ''
     : showHead && avatar ? `<img class="msg-avatar" ${imgSrcAttrs(avatar, embedded)} alt="" loading="lazy">`
     : '<div class="msg-avatar empty"></div>';
   return `
@@ -213,7 +215,7 @@ export function renderBlock(log, d, opts = {}) {
     }
   }
   const check = sel ? `<input type="checkbox" class="blk-check"${sel.has(m.id) ? ' checked' : ''}>` : '';
-  const cls = ['blk', `kind-${m.kind}`, d.cont && 'cont', d.joinPrev && 'join-prev', sel?.has(m.id) && 'selected'].filter(Boolean).join(' ');
+  const cls = ['blk', `kind-${m.kind}`, d.cont && 'cont', d.joinPrev && 'join-prev', d.tabBreak && 'tab-break', sel?.has(m.id) && 'selected'].filter(Boolean).join(' ');
   return `<div class="${cls}" data-id="${m.id}">${check}${blockHtml(log, d, opts)}${tools}</div>`;
 }
 

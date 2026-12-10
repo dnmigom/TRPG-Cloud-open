@@ -53,6 +53,8 @@ export const FONTS = [
   { value: 'Gowun Dodum', label: '고운돋움' },
   { value: 'Gowun Batang', label: '고운바탕' },
   { value: 'IBM Plex Sans KR', label: 'IBM Plex Sans KR' },
+  // 사이트 저장소의 fonts 폴더에 파일을 넣어 쓰는 글꼴 (fonts/README.txt 참고)
+  { value: 'ChosunilboNM', label: '조선일보명조', local: true },
 ];
 
 // 예전 버전으로 저장된 로그도 새 기능을 쓸 수 있게 빈 칸을 채운다.
