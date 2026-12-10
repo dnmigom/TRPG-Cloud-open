@@ -1,0 +1,108 @@
+// 로그 데이터 모양과 기본값
+//
+// log.messages 의 블록 종류 (kind)
+//   message  일반 메시지          { id, kind, tab, name, color, avatar, text, roll, type, time, timestamp, hidden, mine }
+//   section  분할(섹션 제목)      { id, kind, title }
+//   image    삽화                 { id, kind, src, width, unit }
+//   bgm      유튜브 BGM           { id, kind, url, title }
+//
+// log.speakers[이름]     { color, avatar, narrator }   등장인물 설정 (비어 있으면 원래 값)
+// log.tabSettings[탭]    { label, type, color, bold, italic, visible }
+// log.tabOptions         탭 종류별 { showName, mergeSpeaker, mergeTab }
+// log.design             보기 설정
+
+export const TAB_TYPES = { main: '메인', chat: '잡담', info: '정보', secret: '비밀' };
+
+export function guessTabType(name = '') {
+  if (/잡담|chat|other|雑談|余談/i.test(name)) return 'chat';
+  if (/정보|info|情報/i.test(name)) return 'info';
+  if (/비밀|secret|秘密|ひみつ|whisper|귓속말/i.test(name)) return 'secret';
+  return 'main';
+}
+
+export const DEFAULT_TAB_OPTIONS = {
+  showName: { main: false, chat: false, info: false, secret: true },
+  mergeSpeaker: { main: true, chat: true, info: false, secret: true },
+  mergeTab: { main: false, chat: false, info: true, secret: true },
+};
+
+export function defaultDesign(source = '') {
+  const roll20 = source.startsWith('roll20');
+  return {
+    theme: roll20 ? 'light' : '',  // '' = 보는 사람 설정을 따름
+    dividers: true,                // 메시지 사이 구분선
+    grayChat: true,                // 잡담 탭 글자 회색 통일
+    hideAvatar: false,             // 스탠딩(아바타) 숨김
+    faceCrop: false,               // 얼굴 위주 크롭 (위쪽 1:1)
+    avatarNoBg: false,             // 스탠딩 배경 숨김
+    font: '',                      // '' = 기본 글꼴
+    fontSize: 15,
+    narration: 'center',           // 나레이션: center(기본) | italic | paragraph
+    narrationSplit: false,         // 나레이션 문단 자동 나누기
+    narrationInSecret: false,      // 비밀 탭에도 나레이션 적용
+    mergeConsecutive: false,       // (Roll20) 연속 메시지의 이름·아바타 반복 없애기
+    mineGray: false,               // (Roll20) 내 메시지 색 통일
+    tableFit: false,               // (Roll20) 표 너비 최적화
+  };
+}
+
+export const FONTS = [
+  { value: '', label: '기본 글꼴' },
+  { value: 'Noto Sans KR', label: 'Noto Sans KR (본고딕)' },
+  { value: 'Noto Serif KR', label: 'Noto Serif KR (본명조)' },
+  { value: 'Nanum Gothic', label: '나눔고딕' },
+  { value: 'Nanum Myeongjo', label: '나눔명조' },
+  { value: 'Gowun Dodum', label: '고운돋움' },
+  { value: 'Gowun Batang', label: '고운바탕' },
+  { value: 'IBM Plex Sans KR', label: 'IBM Plex Sans KR' },
+];
+
+// 예전 버전으로 저장된 로그도 새 기능을 쓸 수 있게 빈 칸을 채운다.
+export function normalizeLog(log) {
+  const seen = new Set();
+  let next = 0;
+  for (const m of log.messages) if (Number.isInteger(m.id)) next = Math.max(next, m.id + 1);
+  for (const m of log.messages) {
+    if (!Number.isInteger(m.id) || seen.has(m.id)) m.id = next++;
+    seen.add(m.id);
+    m.kind ||= 'message';
+    if (m.kind === 'message') {
+      m.text ??= '';
+      m.hidden ??= false;
+    }
+  }
+  log.tabs ||= [];
+  for (const m of log.messages) if (m.kind === 'message' && m.tab && !log.tabs.includes(m.tab)) log.tabs.push(m.tab);
+  log.speakers ||= {};
+  log.tabSettings ||= {};
+  log.tabOptions = {
+    showName: { ...DEFAULT_TAB_OPTIONS.showName, ...log.tabOptions?.showName },
+    mergeSpeaker: { ...DEFAULT_TAB_OPTIONS.mergeSpeaker, ...log.tabOptions?.mergeSpeaker },
+    mergeTab: { ...DEFAULT_TAB_OPTIONS.mergeTab, ...log.tabOptions?.mergeTab },
+  };
+  log.design = { ...defaultDesign(log.source), ...log.design };
+  log.imageMap ||= {};
+  log.imagePrivacy ||= {};
+  log.failedImages ||= [];
+  return log;
+}
+
+export const nextId = (log) => log.messages.reduce((a, m) => Math.max(a, m.id), -1) + 1;
+export const indexOfId = (log, id) => log.messages.findIndex((m) => m.id === id);
+
+export function tabSetting(log, tab) {
+  return {
+    label: tab, type: guessTabType(tab), color: '', bold: false, italic: false, visible: true,
+    ...(log.tabSettings?.[tab] || {}),
+  };
+}
+
+// 메시지 본문의 글자만 (검색·판별용)
+export function plainText(html) {
+  const div = document.createElement('div');
+  div.innerHTML = html || '';
+  return div.textContent || '';
+}
+
+// Roll20에서 숨김 처리된 메시지
+export const isRoll20Hidden = (m) => m.kind === 'message' && /This message has been hidden\.?/.test(plainText(m.text));

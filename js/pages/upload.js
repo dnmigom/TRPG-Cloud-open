@@ -3,8 +3,8 @@ import { CONFIG } from '../../config.js';
 import { getToken } from '../core/github.js';
 import { parseLogFile, SOURCES } from '../parsers/detect.js';
 import { collectImageRefs, refKind, migrateImages, EMBED_PREFIX } from '../core/images.js';
-import { loadIndex, saveLog, newLogId } from '../core/store.js';
-import { renderMessage, messageTheme, esc } from '../core/render.js';
+import { loadIndex, saveLog, newLogId, loadSettings, designGroup } from '../core/store.js';
+import { renderBlock, decorate, applyDesign, esc } from '../core/render.js';
 import { MISSING_SRC } from '../core/private-images.js';
 import { $, setupPage, toast, busy, getTheme } from '../core/ui.js';
 
@@ -33,6 +33,8 @@ loadIndex().then((list) => {
 }).catch(() => {});
 
 let state = null; // { log, embedded, bytes, file, choices }
+let settings = {};
+loadSettings().then((s) => { settings = s || {}; }).catch(() => {});
 
 $('#btn-parse').addEventListener('click', async () => {
   const file = $('#file').files[0];
@@ -40,6 +42,8 @@ $('#btn-parse').addEventListener('click', async () => {
   try {
     const bytes = await file.arrayBuffer();
     const { log, embedded } = parseLogFile(bytes, file.name);
+    // "새 로그 기본값으로 기억하기"로 저장한 디자인이 있으면 적용
+    Object.assign(log.design, settings.designDefaults?.[designGroup(log.source)] || {});
     const choices = {};
     for (const ref of collectImageRefs(log).keys()) {
       if (['external', 'embedded'].includes(refKind(ref))) choices[ref] = CONFIG.DEFAULT_IMAGE_PRIVACY;
@@ -93,9 +97,13 @@ function showStep2() {
       </ul>` : '<p class="hint">이 로그에는 이미지가 없어요.</p>'}
 
     <h3>미리보기 <small>(앞부분 30개)</small></h3>
-    <div class="messages preview card" data-theme="${messageTheme(log, getTheme())}">${log.messages.slice(0, 30).map((m) => renderMessage(log, m, { theme: messageTheme(log, getTheme()), embedded: state.embedded })).join('')}</div>
+    <div class="messages preview card" id="preview"></div>
 
     <div class="row end"><button id="btn-save" class="btn primary">보관하기</button></div>`;
+
+  const pv = $('#preview');
+  const theme = applyDesign(pv, log, getTheme());
+  pv.innerHTML = decorate(log, log.messages.slice(0, 30)).map((d) => renderBlock(log, d, { theme, embedded: state.embedded })).join('');
 
   step.querySelectorAll('input[type=radio]').forEach((r) => r.addEventListener('change', () => {
     choices[refs[Number(r.dataset.ref)]] = r.value;

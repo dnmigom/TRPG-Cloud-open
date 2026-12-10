@@ -2,6 +2,8 @@
 // 열쇠는 링크의 # 뒤에만 들어 있어서, 저장소를 뒤져도 열쇠 없이는 읽을 수 없다.
 import { REPO, commitFiles } from './github.js';
 import { refKind } from './images.js';
+import { visibleBlocks } from './render.js';
+import { normalizeLog } from './model.js';
 
 const b64u = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const unb64u = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
@@ -47,7 +49,13 @@ const safeRef = (r) => (['private', 'embedded'].includes(refKind(r)) ? '' : r);
 
 export function buildSharedCopy(log) {
   const speakers = {};
-  for (const [name, s] of Object.entries(log.speakers || {})) speakers[name] = { color: s.color || '', avatar: safeRef(s.avatar || '') };
+  for (const [name, sp] of Object.entries(log.speakers || {})) speakers[name] = { ...sp, avatar: safeRef(sp.avatar || '') };
+  const messages = [];
+  for (const m of visibleBlocks(log)) {
+    if (m.kind === 'image') { if (safeRef(m.src)) messages.push(m); continue; }
+    if (m.kind !== 'message') { messages.push(m); continue; }
+    messages.push({ ...m, avatar: safeRef(m.avatar), text: stripPrivate(m.text) });
+  }
   return {
     title: log.title,
     campaign: log.campaign || '',
@@ -55,10 +63,11 @@ export function buildSharedCopy(log) {
     sourceLabel: log.sourceLabel,
     sharedAt: new Date().toISOString(),
     tabs: log.tabs,
+    tabSettings: log.tabSettings,
+    tabOptions: log.tabOptions,
+    design: log.design,
     speakers,
-    messages: log.messages.filter((m) => !m.hidden).map((m) => ({
-      ...m, avatar: safeRef(m.avatar), text: stripPrivate(m.text),
-    })),
+    messages,
   };
 }
 
@@ -92,7 +101,7 @@ export async function loadShared(id, key) {
     ? '공유된 로그를 찾지 못했어요. 방금 공유했다면 1~2분 뒤 다시 열어 주세요.'
     : `공유 로그를 불러오지 못했어요 (${res.status}).`);
   try {
-    return await decryptJSON(await res.text(), key);
+    return normalizeLog(await decryptJSON(await res.text(), key));
   } catch {
     throw new Error('링크가 잘렸거나 올바르지 않아요. 링크 전체(# 뒷부분까지)를 복사했는지 확인해 주세요.');
   }

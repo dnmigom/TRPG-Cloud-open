@@ -3,6 +3,7 @@
 import { isCcfoliaHtml, parseCcfoliaHtml } from './ccfolia-html.js';
 import { isCcfoliaJson, parseCcfoliaJson } from './ccfolia-json.js';
 import { isRoll20, parseRoll20 } from './roll20.js';
+import { normalizeLog } from '../core/model.js';
 
 export const SOURCES = {
   'ccfolia-json': { label: '코코포리아 · JSON', ext: 'json' },
@@ -40,13 +41,13 @@ export function parseLogFile(input, fileName = '') {
   if (!source) throw new Error('코코포리아(HTML·JSON) 또는 Roll20(HTML) 로그를 찾지 못했어요.');
   if (!parsed.messages.length) throw new Error('메시지를 하나도 찾지 못했어요.');
 
-  const messages = parsed.messages.map((m, i) => ({ id: i, hidden: false, ...m }));
+  const messages = parsed.messages.map((m, i) => ({ id: i, kind: 'message', hidden: false, ...m }));
   const tabs = [...new Set(messages.map((m) => m.tab).filter(Boolean))];
 
   return {
     embedded: parsed.embedded,
-    log: {
-      version: 2,
+    log: normalizeLog({
+      version: 3,
       source,
       sourceLabel: SOURCES[source].label,
       messages,
@@ -55,6 +56,6 @@ export function parseLogFile(input, fileName = '') {
       imageMap: {},       // 원래 이미지 → 보관된 이미지
       imagePrivacy: {},   // 원래 이미지 → 'public' | 'private'
       failedImages: [],   // 자동 보관에 실패한 원래 이미지
-    },
+    }),
   };
 }

@@ -1,11 +1,12 @@
-// 로그를 화면에 그린다 (읽기 화면 · 편집 화면 공용)
+// 로그를 화면에 그린다 (읽기 화면 · 편집 화면 · 미리보기 공용)
 import { esc } from '../parsers/common.js';
 import { PRIVATE_PREFIX, EMBED_PREFIX } from './images.js';
 import { LOCK_SRC, MISSING_SRC, resolvePrivateImages } from './private-images.js';
+import { tabSetting, TAB_TYPES } from './model.js';
 
 export { esc };
 
-// ---------- 색: 배경과 너무 비슷한 이름 색은 읽기 좋게 보정 ----------
+// ---------- 색 ----------
 function parseColor(c) {
   if (!c) return null;
   let m = c.match(/^#([0-9a-f]{3})$/i);
@@ -18,6 +19,7 @@ function parseColor(c) {
 }
 const lum = ([r, g, b]) => (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
 const mix = (rgb, to, t) => rgb.map((v, i) => Math.round(v + (to[i] - v) * t));
+// 배경과 너무 비슷한 이름 색은 읽기 좋게 보정
 export function readableColor(c, theme) {
   const rgb = parseColor(c);
   if (!rgb) return theme === 'dark' ? '#dddddd' : '#444444';
@@ -31,23 +33,26 @@ export function toHex(c) {
   const rgb = parseColor(c);
   return rgb ? '#' + rgb.map((v) => v.toString(16).padStart(2, '0')).join('') : '#888888';
 }
+export function randomColor() {
+  const h = Math.floor(Math.random() * 360);
+  const s = 55 + Math.random() * 25;
+  const l = 55 + Math.random() * 10;
+  const a = (s / 100) * Math.min(l / 100, 1 - l / 100);
+  const f = (n) => { const k = (n + h / 30) % 12; return Math.round(255 * (l / 100 - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, '0'); };
+  return `#${f(0)}${f(8)}${f(4)}`;
+}
 
-// ---------- 이미지 ref → 실제 표시 ----------
-function imgSrcAttrs(ref, embedded) {
-  if (!ref) return '';
+// ---------- 이미지 ref → 표시 ----------
+export function imgSrcAttrs(ref, embedded) {
+  if (!ref) return `src="${MISSING_SRC}"`;
   if (ref.startsWith(PRIVATE_PREFIX)) return `src="${LOCK_SRC}" data-private="${esc(ref.slice(PRIVATE_PREFIX.length))}"`;
   if (ref.startsWith(EMBED_PREFIX)) return `src="${esc(embedded?.[ref.slice(EMBED_PREFIX.length)] || MISSING_SRC)}"`;
   return `src="${esc(ref)}"`;
 }
-
-// 본문 HTML 속 이미지를 표시용으로 바꾸기
 export function displayText(html, embedded) {
-  return html.replace(/<img\b([^>]*?)\ssrc="(private:|ccfolia-img:)([^"]*)"/g, (all, pre, kind, rest) => {
-    const attrs = imgSrcAttrs(kind + rest.replace(/&amp;/g, '&'), embedded);
-    return `<img${pre} ${attrs}`;
-  });
+  return (html || '').replace(/<img\b([^>]*?)\ssrc="(private:|ccfolia-img:)([^"]*)"/g, (all, pre, kind, rest) =>
+    `<img${pre} ${imgSrcAttrs(kind + rest.replace(/&amp;/g, '&'), embedded)}`);
 }
-// 편집한 본문을 저장용으로 되돌리기
 export function storeText(html) {
   const tpl = document.createElement('template');
   tpl.innerHTML = html;
@@ -59,18 +64,74 @@ export function storeText(html) {
   return tpl.innerHTML;
 }
 
-// Roll20 로그는 플레이어가 밝은 배경에 맞춰 글자를 꾸며 두었기 때문에 항상 밝은 바탕으로 보여 준다.
-export const messageTheme = (log, theme) => (log.source?.startsWith('roll20') ? 'light' : theme);
+// ---------- 보기 설정 ----------
+// 화면 테마: 로그 디자인에서 정했으면 그걸, 아니면 보는 사람 설정
+export const messageTheme = (log, readerTheme) => log.design?.theme || readerTheme;
 
-// ---------- 메시지 ----------
+const loadedFonts = new Set();
+function loadFont(name) {
+  if (!name || loadedFonts.has(name)) return;
+  loadedFonts.add(name);
+  const link = document.createElement('link');
+  link.rel = 'stylesheet';
+  link.href = `https://fonts.googleapis.com/css2?family=${encodeURIComponent(name).replace(/%20/g, '+')}:wght@400;700&display=swap`;
+  document.head.appendChild(link);
+}
+
+// 메시지를 담는 상자에 디자인을 입힌다.
+export function applyDesign(box, log, readerTheme) {
+  const d = log.design;
+  const theme = messageTheme(log, readerTheme);
+  box.dataset.theme = theme;
+  const flags = {
+    'd-dividers': d.dividers, 'd-gray-chat': d.grayChat, 'd-hide-avatar': d.hideAvatar,
+    'd-face-crop': d.faceCrop, 'd-avatar-nobg': d.avatarNoBg, 'd-mine-gray': d.mineGray, 'd-table-fit': d.tableFit,
+  };
+  for (const [cls, on] of Object.entries(flags)) box.classList.toggle(cls, !!on);
+  loadFont(d.font);
+  box.style.fontFamily = d.font ? `"${d.font}", var(--font-base)` : '';
+  box.style.fontSize = `${d.fontSize || 15}px`;
+  return theme;
+}
+
+// 읽기 화면·공유본에 나오는 블록 (숨긴 메시지·끈 탭 제외)
+export function visibleBlocks(log) {
+  return log.messages.filter((m) => m.kind !== 'message' || (!m.hidden && tabSetting(log, m.tab).visible));
+}
+
+// ---------- 앞뒤 메시지를 보고 통합 여부 계산 ----------
+export function isNarrator(log, m) {
+  if (!m.name || !log.speakers?.[m.name]?.narrator) return false;
+  return tabSetting(log, m.tab).type !== 'secret' || log.design.narrationInSecret;
+}
+
+export function decorate(log, items) {
+  const roll20 = log.source?.startsWith('roll20');
+  return items.map((m, i) => {
+    const prev = items[i - 1];
+    const d = { m, cont: false, joinPrev: false };
+    if (m.kind !== 'message' || !prev || prev.kind !== 'message') return d;
+    const ts = tabSetting(log, m.tab);
+    const sameTab = prev.tab === m.tab;
+    if (roll20) {
+      d.cont = !!log.design.mergeConsecutive && sameTab && prev.name === m.name && !!m.name
+        && !['desc', 'emote'].includes(m.type) && !['desc', 'emote'].includes(prev.type);
+    } else {
+      d.joinPrev = sameTab && !!log.tabOptions.mergeTab[ts.type];
+      d.cont = sameTab && !!m.name && prev.name === m.name && !!log.tabOptions.mergeSpeaker[ts.type]
+        && !isNarrator(log, m) && !isNarrator(log, prev);
+    }
+    return d;
+  });
+}
+
+// ---------- 블록 그리기 ----------
 export const colorOf = (log, m) => log.speakers?.[m.name]?.color || m.color || '';
 export const avatarOf = (log, m) => log.speakers?.[m.name]?.avatar || m.avatar || '';
 
 function timeText(m) {
   if (m.timestamp) {
-    return new Date(m.timestamp).toLocaleString('ko-KR', {
-      year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
-    });
+    return new Date(m.timestamp).toLocaleString('ko-KR', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
   }
   return m.time || '';
 }
@@ -82,39 +143,95 @@ function rollHtml(roll) {
     + `<span class="roll-result">${esc(roll.result).replace(/\n/g, '<br>')}</span></div>`;
 }
 
-export function renderMessage(log, m, { edit = false, theme = 'dark', embedded } = {}) {
+function messageHtml(log, d, { theme, embedded }) {
+  const { m } = d;
+  const ts = tabSetting(log, m.tab);
+  const narr = isNarrator(log, m);
+  const desc = m.type === 'desc';
+  const showHead = !d.cont && !narr && !desc;
   const avatar = avatarOf(log, m);
-  const head = m.type === 'desc' ? '' : `
-      <div class="msg-head">
-        <span class="msg-name" style="color:${readableColor(colorOf(log, m), theme)}">${esc(m.name)}</span>
-        ${m.tab && m.tab !== 'main' ? `<span class="msg-tab">${esc(m.tab)}</span>` : ''}
-        <span class="msg-time">${esc(timeText(m))}</span>
-      </div>`;
+  const tabLabel = log.tabOptions.showName[ts.type] && !d.joinPrev && !narr && !d.cont
+    ? `<span class="msg-tab">${esc(ts.label)}</span>` : '';
+  const textStyle = [ts.bold ? 'font-weight:700' : '', ts.italic ? 'font-style:italic' : ''].filter(Boolean).join(';');
+  const cls = [
+    'msg', `type-${m.type}`, `tabtype-${ts.type}`,
+    d.cont && 'cont', d.joinPrev && 'join-prev', m.mine && 'mine', m.hidden && 'is-hidden',
+    narr && `narr narr-${log.design.narration}`, narr && log.design.narrationSplit && 'narr-split',
+  ].filter(Boolean).join(' ');
+  const avatarHtml = narr || desc ? ''
+    : showHead && avatar ? `<img class="msg-avatar" ${imgSrcAttrs(avatar, embedded)} alt="" loading="lazy">`
+    : '<div class="msg-avatar empty"></div>';
   return `
-    <article class="msg type-${esc(m.type)}${m.hidden ? ' is-hidden' : ''}" data-id="${m.id}">
-      ${m.type === 'desc' ? '' : avatar ? `<img class="msg-avatar" ${imgSrcAttrs(avatar, embedded)} alt="" loading="lazy">` : '<div class="msg-avatar empty"></div>'}
+    <article class="${cls}" style="--tab-color:${esc(ts.color || 'var(--accent)')}">
+      ${avatarHtml}
       <div class="msg-body">
-        ${head}
-        <div class="msg-text"${edit ? ' contenteditable="true" data-edit="text"' : ''}>${displayText(m.text, embedded)}</div>
+        ${tabLabel && !showHead ? `<div class="msg-head">${tabLabel}</div>` : ''}
+        ${showHead ? `<div class="msg-head">
+          <span class="msg-name" style="color:${readableColor(colorOf(log, m), theme)}">${esc(m.name)}</span>
+          ${tabLabel}<span class="msg-time">${esc(timeText(m))}</span></div>` : ''}
+        <div class="msg-text"${textStyle ? ` style="${textStyle}"` : ''}>${displayText(m.text, embedded)}</div>
         ${rollHtml(m.roll)}
       </div>
-      ${edit ? `<label class="msg-hide"><input type="checkbox" data-edit="hidden"${m.hidden ? ' checked' : ''}> 숨김</label>` : ''}
     </article>`;
 }
 
+function blockHtml(log, d, opts) {
+  const { m } = d;
+  if (m.kind === 'section') return `<div class="blk-section" id="sec-${m.id}"><span>${esc(m.title || '섹션')}</span></div>`;
+  if (m.kind === 'image') {
+    const w = m.width ? `width:${Number(m.width)}${m.unit === 'px' ? 'px' : '%'}` : 'width:100%';
+    return `<figure class="blk-image"><img ${imgSrcAttrs(m.src, opts.embedded)} alt="" loading="lazy" style="${w}"></figure>`;
+  }
+  if (m.kind === 'bgm') return `<div class="blk-bgm"><button type="button" class="bgm-btn" data-bgm="${esc(m.url)}">▶ ${esc(m.title || 'BGM')}</button></div>`;
+  return messageHtml(log, d, opts);
+}
+
+// opts: { theme, embedded, edit: 'ccfolia' | 'roll20' | false, selected: Set }
+export function renderBlock(log, d, opts = {}) {
+  const { m } = d;
+  const edit = opts.edit;
+  const sel = opts.selected;
+  let tools = '';
+  if (edit) {
+    const hideBtn = m.kind === 'message' ? `<button data-act="hide" title="${m.hidden ? '다시 보이기' : '숨기기'}">${m.hidden ? '👁' : '🙈'}</button>` : '';
+    tools = `<div class="blk-tools">
+        <span class="blk-no">#${m.id}</span>
+        <button data-act="up" title="위로">↑</button><button data-act="down" title="아래로">↓</button>
+        ${edit === 'roll20' ? '<button data-act="add" title="아래에 메시지 추가">＋</button>' : ''}
+        ${hideBtn}<button data-act="edit" title="편집">✎</button><button data-act="del" title="삭제">🗑</button>
+      </div>`;
+    if (edit === 'ccfolia') {
+      tools += `<div class="blk-insert">
+          <button data-ins="section">분할</button><button data-ins="image">삽화</button>
+          <button data-ins="bgm">BGM</button><button data-ins="message">대사 추가</button>
+        </div>`;
+    }
+  }
+  const check = sel ? `<input type="checkbox" class="blk-check"${sel.has(m.id) ? ' checked' : ''}>` : '';
+  const cls = ['blk', `kind-${m.kind}`, d.cont && 'cont', d.joinPrev && 'join-prev', sel?.has(m.id) && 'selected'].filter(Boolean).join(' ');
+  return `<div class="${cls}" data-id="${m.id}">${check}${blockHtml(log, d, opts)}${tools}</div>`;
+}
+
 // ---------- 긴 로그를 조금씩 그리기 ----------
-// 스크롤이 끝에 닿을 때마다 chunk개씩 더 그린다.
-export function renderList(container, items, renderOne, { chunk = 300, empty = '표시할 메시지가 없어요.' } = {}) {
+// 반환: { stop(), count(), ensure(index) }
+export function renderList(container, items, renderOne, { chunk = 300, initial = 0, empty = '표시할 메시지가 없어요.' } = {}) {
   container.innerHTML = '';
-  if (!items.length) { container.innerHTML = `<p class="hint">${esc(empty)}</p>`; return () => {}; }
+  if (!items.length) {
+    container.innerHTML = `<p class="hint">${esc(empty)}</p>`;
+    return { stop() {}, count: () => 0, ensure() {} };
+  }
   let index = 0;
   const sentinel = document.createElement('div');
   sentinel.className = 'sentinel';
-  const more = () => {
-    const part = items.slice(index, index + chunk);
+  container.appendChild(sentinel);
+  const more = (n = chunk) => {
+    if (index >= items.length) return;
+    const part = items.slice(index, index + n);
+    const html = part.map((it, k) => renderOne(it, index + k)).join('');
     index += part.length;
     const holder = document.createElement('div');
-    holder.innerHTML = part.map(renderOne).join('');
+    holder.className = 'chunk';
+    holder.innerHTML = html;
     holder.querySelectorAll('.msg-text a[href]').forEach((a) => { a.target = '_blank'; a.rel = 'noopener'; });
     resolvePrivateImages(holder);
     container.insertBefore(holder, sentinel);
@@ -123,8 +240,38 @@ export function renderList(container, items, renderOne, { chunk = 300, empty = '
   const observer = new IntersectionObserver((entries) => {
     if (entries.some((e) => e.isIntersecting)) more();
   }, { rootMargin: '1500px' });
-  container.appendChild(sentinel);
-  more();
+  more(Math.max(chunk, initial));
   if (index < items.length) observer.observe(sentinel);
-  return () => observer.disconnect();
+  return {
+    stop: () => observer.disconnect(),
+    count: () => index,
+    ensure: (i) => { if (i >= index) more(i - index + chunk); },
+  };
 }
+
+// ---------- 목차와 BGM (읽기 화면) ----------
+export function youtubeId(url = '') {
+  const m = url.match(/(?:youtu\.be\/|v=|\/shorts\/|\/embed\/|\/live\/)([\w-]{11})/);
+  return m ? m[1] : '';
+}
+
+export function setupBgmPlayer(root) {
+  root.addEventListener('click', (e) => {
+    const btn = e.target.closest('.bgm-btn');
+    if (!btn || btn.closest('[data-editing]')) return;
+    const id = youtubeId(btn.dataset.bgm);
+    if (!id) return;
+    let player = document.getElementById('bgm-player');
+    if (!player) {
+      player = document.createElement('div');
+      player.id = 'bgm-player';
+      player.className = 'bgm-player';
+      document.body.appendChild(player);
+    }
+    player.innerHTML = `<div class="bgm-bar"><span>♪ ${esc(btn.textContent.replace(/^▶\s*/, ''))}</span><button type="button" title="닫기">✕</button></div>
+      <iframe src="https://www.youtube.com/embed/${id}?autoplay=1&loop=1&playlist=${id}" allow="autoplay; encrypted-media" title="BGM"></iframe>`;
+    player.querySelector('button').onclick = () => player.remove();
+  });
+}
+
+export const TAB_TYPE_LABELS = TAB_TYPES;

@@ -51,6 +51,7 @@ export function parseRoll20(doc) {
       type,
       time,
       timestamp: null,
+      mine: cls.contains('you'),   // 로그를 내보낸 사람(나)의 메시지
     });
   });
   // 아바타가 뒤에서야 처음 나온 사람도 앞쪽 메시지에 아바타를 채워 준다.

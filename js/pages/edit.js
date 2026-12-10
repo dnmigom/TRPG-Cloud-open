@@ -1,24 +1,41 @@
-// 편집 화면: 기본 정보 · 공유 · 등장인물 · 이미지 · 메시지 · 원본/되돌리기/삭제
+// 편집 화면
+//  - 코코포리아 로그: 블록 편집 (분할·삽화·BGM·대사 추가, 탭/캐릭터/삽화/디자인 설정, 블록 선택 모드)
+//  - Roll20 로그: 메시지 편집 (추가·편집·삭제, 일괄 편집, 디자인 옵션)
 import { CONFIG } from '../../config.js';
 import { getToken } from '../core/github.js';
-import { loadLog, saveLog, deleteLog, loadOriginal } from '../core/store.js';
-import { parseLogFile, decodeBytes } from '../parsers/detect.js';
-import { sanitizeHTML } from '../parsers/common.js';
 import {
-  collectImageRefs, refKind, migrateImages, replaceWithFile, retryImage, changePrivacy,
+  loadLog, saveLog, deleteLog, loadOriginal, loadSettings, saveSettings, designGroup, loadCharacters, saveCharacters,
+} from '../core/store.js';
+import { parseLogFile, decodeBytes } from '../parsers/detect.js';
+import { sanitizeHTML, esc } from '../parsers/common.js';
+import {
+  normalizeLog, nextId, indexOfId, tabSetting, TAB_TYPES, FONTS, plainText, isRoll20Hidden,
+} from '../core/model.js';
+import {
+  collectImageRefs, refKind, migrateImages, replaceWithFile, replaceWithUrl, retryImage, changePrivacy,
   storeImages, PRIVATE_PREFIX, EMBED_PREFIX,
 } from '../core/images.js';
 import { LOCK_SRC, MISSING_SRC, resolvePrivateImages } from '../core/private-images.js';
 import { publishShare, unpublishShare, shareUrl } from '../core/share.js';
-import { renderMessage, renderList, messageTheme, storeText, toHex, esc } from '../core/render.js';
+import {
+  renderBlock, renderList, decorate, applyDesign, displayText, storeText, toHex, randomColor, youtubeId, imgSrcAttrs,
+} from '../core/render.js';
 import { $, setupPage, toast, busy, copyText, downloadFile, getTheme, params } from '../core/ui.js';
 
 setupPage('edit');
 const app = $('#app');
+app.classList.add('wide');
 const id = params.get('id');
+const CONFIRM_KEY = 'trpg-log:confirm-delete';
+
 let log = null;
+let mode = 'ccfolia';          // 'ccfolia' | 'roll20'
+let panel = 'basic';
 let dirty = false;
-let stop = () => {};
+let list = null;
+let selected = null;           // 블록 선택 모드일 때 Set
+const filters = { q: '', tab: '', who: '', hiddenOnly: false };
+const history = { undo: [], redo: [] };
 
 init();
 
@@ -30,189 +47,595 @@ async function init() {
     app.innerHTML = `<section class="card"><p>로그를 불러오지 못했어요: ${esc(e.message)}</p></section>`;
     return;
   }
+  mode = log.source.startsWith('roll20') ? 'roll20' : 'ccfolia';
+  if (location.hash === '#images') panel = 'images';
   layout();
   drawAll();
-  if (location.hash === '#images') $('#sec-images').scrollIntoView();
 }
 
+// ================= 상태 · 실행 취소 =================
 function setDirty(v = true) {
   dirty = v;
-  $('#btn-save').disabled = !v;
-  $('#btn-save').textContent = v ? '저장하기 •' : '저장됨';
+  const b = $('#btn-save');
+  b.disabled = !v;
+  b.textContent = v ? '저장하기 •' : '저장됨';
+}
+function updateUndo() {
+  $('#btn-undo').disabled = !history.undo.length;
+  $('#btn-redo').disabled = !history.redo.length;
+}
+function snapshot() {
+  history.undo.push(JSON.stringify(log));
+  if (history.undo.length > 40) history.undo.shift();
+  history.redo = [];
+  updateUndo();
+}
+function undo() {
+  if (!history.undo.length) return;
+  history.redo.push(JSON.stringify(log));
+  log = JSON.parse(history.undo.pop());
+  setDirty(); updateUndo(); drawAll();
+}
+function redo() {
+  if (!history.redo.length) return;
+  history.undo.push(JSON.stringify(log));
+  log = JSON.parse(history.redo.pop());
+  setDirty(); updateUndo(); drawAll();
+}
+// 바꾸기 전 상태를 기록하고, 바꾼 뒤 다시 그린다.
+function change(fn, { all = false } = {}) {
+  snapshot();
+  fn();
+  setDirty();
+  if (all) drawAll(); else { drawList(); drawHeader(); }
 }
 
-// ---------------- 화면 틀 ----------------
+// ================= 화면 틀 =================
+const PANELS = {
+  ccfolia: [['basic', '기본'], ['tabs', '탭'], ['chars', '캐릭터'], ['illust', '삽화'], ['design', '디자인'], ['images', '이미지'], ['share', '공유·원본']],
+  roll20: [['basic', '기본'], ['bulk', '일괄 편집'], ['design', '디자인'], ['images', '이미지'], ['share', '공유·원본']],
+};
+
 function layout() {
   app.innerHTML = `
-    <section class="card">
-      <div class="row between">
-        <h2>로그 편집</h2>
-        <a class="btn small" href="read.html?id=${encodeURIComponent(id)}">📖 읽기 화면</a>
-      </div>
-      <div class="form two">
-        <label>제목 <input type="text" id="f-title"></label>
-        <label>분류 <input type="text" id="f-campaign"></label>
-      </div>
-      <div class="meta" id="f-meta"></div>
-    </section>
-
-    <section class="card" id="sec-share"></section>
-
-    <section class="card">
-      <h2>등장인물</h2>
-      <p class="hint">바꾼 색과 아바타는 그 인물의 모든 메시지에 적용돼요. 비워 두면 원래 로그의 값을 써요.</p>
-      <div class="row">
-        <span class="meta">새로 올리는 아바타:</span>
-        <select id="avatar-privacy"><option value="public">공개</option><option value="private">🔒 비공개</option></select>
-      </div>
-      <div id="speakers" class="speakers"></div>
-    </section>
-
-    <section class="card" id="sec-images"></section>
-
-    <section class="card" id="sec-messages">
-      <div class="row between">
-        <h2>메시지</h2>
-        <div class="row">
-          <select id="m-tab"><option value="">모든 탭</option></select>
-          <label class="check"><input type="checkbox" id="m-hidden"> 숨긴 것만</label>
+    <div class="editor">
+      <aside class="ed-side card">
+        <div class="ed-head">
+          <div class="meta" id="ed-source"></div>
+          <div class="ed-title" id="ed-title"></div>
+          <div class="row">
+            <button id="btn-save" class="btn primary small" disabled>저장됨</button>
+            <button id="btn-undo" class="btn small" disabled title="실행 취소 (Ctrl+Z)">↶ 실행 취소</button>
+            <button id="btn-redo" class="btn small" disabled title="다시 실행 (Ctrl+Y)">↷</button>
+            <a class="btn small" href="read.html?id=${encodeURIComponent(id)}">📖 읽기</a>
+          </div>
         </div>
-      </div>
-      <p class="hint">본문을 눌러 바로 고칠 수 있어요. 숨긴 메시지는 읽기 화면과 공유본에서 빠져요.</p>
-      <div id="messages" class="messages"></div>
-    </section>
-
-    <div class="action-bar">
-      <button id="btn-save" class="btn primary" disabled>저장됨</button>
-      <button id="btn-orig" class="btn">원본 보기</button>
-      <button id="btn-dl" class="btn">원본 다운로드</button>
-      <button id="btn-revert" class="btn warn">원본으로 되돌리기</button>
-      <button id="btn-delete" class="btn danger">삭제</button>
+        <nav class="ed-tabs">${PANELS[mode].map(([k, l]) => `<button data-panel="${k}">${l}</button>`).join('')}</nav>
+        <div id="ed-panel" class="ed-panel"></div>
+      </aside>
+      <section class="ed-main">
+        <div class="card ed-toolbar">
+          <input type="search" id="f-q" placeholder="🔍 대사·이름 검색">
+          ${mode === 'ccfolia' ? '<select id="f-tab"></select>' : ''}
+          <select id="f-who" title="${mode === 'roll20' ? '특정 캐릭터 메시지만 보기 (결과물에는 적용되지 않아요)' : '발언자'}"></select>
+          <label class="check"><input type="checkbox" id="f-hidden"> 숨긴 것만</label>
+          ${mode === 'ccfolia' ? '<button id="btn-select" class="btn small">☑ 블록 선택 모드</button>' : ''}
+          <span class="meta" id="f-count"></span>
+        </div>
+        <div id="sel-bar" class="card sel-bar" hidden></div>
+        <div class="card log-card"><div id="messages" class="messages editing mode-${mode}" data-editing></div></div>
+      </section>
     </div>
-
+    <dialog id="dlg-form" class="dialog wide"></dialog>
     <dialog id="dlg-orig" class="dialog full">
       <div class="row between"><h3 id="orig-title">원본</h3><form method="dialog"><button class="btn ghost">닫기</button></form></div>
       <div id="orig-body" class="orig-body"></div>
     </dialog>`;
 
-  $('#f-title').value = log.title;
-  $('#f-campaign').value = log.campaign || '';
-  $('#f-title').addEventListener('input', (e) => { log.title = e.target.value.trim() || log.title; setDirty(); });
-  $('#f-campaign').addEventListener('input', (e) => { log.campaign = e.target.value.trim(); setDirty(); });
-  $('#m-tab').innerHTML += log.tabs.map((t) => `<option>${esc(t)}</option>`).join('');
-  $('#m-tab').addEventListener('change', drawMessages);
-  $('#m-hidden').addEventListener('change', drawMessages);
-  window.addEventListener('themechange', drawMessages);
-
-  // 메시지 편집 → 바로 log에 반영 (저장 버튼을 눌러야 보관함에 기록)
-  $('#messages').addEventListener('input', (e) => {
-    const el = e.target.closest('[data-edit="text"]');
-    if (!el) return;
-    log.messages[Number(el.closest('.msg').dataset.id)].text = storeText(el.innerHTML);
-    setDirty();
-  });
-  $('#messages').addEventListener('change', (e) => {
-    if (e.target.dataset.edit !== 'hidden') return;
-    const art = e.target.closest('.msg');
-    log.messages[Number(art.dataset.id)].hidden = e.target.checked;
-    art.classList.toggle('is-hidden', e.target.checked);
-    setDirty();
-  });
-
-  $('#btn-save').addEventListener('click', save);
-  $('#btn-orig').addEventListener('click', showOriginal);
-  $('#btn-dl').addEventListener('click', downloadOriginal);
-  $('#btn-revert').addEventListener('click', revert);
-  $('#btn-delete').addEventListener('click', remove);
+  $('#btn-save').onclick = save;
+  $('#btn-undo').onclick = undo;
+  $('#btn-redo').onclick = redo;
+  app.querySelector('.ed-tabs').onclick = (e) => {
+    const k = e.target.dataset.panel;
+    if (k) { panel = k; drawPanel(); }
+  };
+  $('#f-q').addEventListener('input', (e) => { filters.q = e.target.value.trim(); drawList(false); });
+  $('#f-tab')?.addEventListener('change', (e) => { filters.tab = e.target.value; drawList(false); });
+  $('#f-who').addEventListener('change', (e) => { filters.who = e.target.value; drawList(false); });
+  $('#f-hidden').addEventListener('change', (e) => { filters.hiddenOnly = e.target.checked; drawList(false); });
+  $('#btn-select')?.addEventListener('click', toggleSelectMode);
+  $('#messages').addEventListener('click', onListClick);
+  $('#messages').addEventListener('change', onListChange);
+  window.addEventListener('themechange', () => drawList());
   window.addEventListener('beforeunload', (e) => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+  document.addEventListener('keydown', (e) => {
+    if (!(e.ctrlKey || e.metaKey) || document.querySelector('dialog[open]')) return;
+    const t = e.target;
+    if (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
+    const k = e.key.toLowerCase();
+    if (k === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
+    if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); redo(); }
+    if (k === 's') { e.preventDefault(); if (dirty) save(); }
+  });
 }
 
-function drawAll() {
+function drawHeader() {
   document.title = `${log.title} 편집 · ${CONFIG.SITE_TITLE}`;
-  $('#f-meta').textContent = `${log.sourceLabel} · 메시지 ${log.messages.length}개 (숨김 ${log.messages.filter((m) => m.hidden).length}) · 원본: ${log.originalName} · 마지막 수정 ${new Date(log.updatedAt).toLocaleString('ko-KR')}`;
-  drawShare();
-  drawSpeakers();
-  drawImages();
-  drawMessages();
-}
-
-// ---------------- 저장 ----------------
-async function save() {
-  const ok = await busy(async (p) => {
-    p('저장하는 중…');
-    log.messages.forEach((m) => { m.text = sanitizeHTML(m.text); });
-    await saveLog(log, '로그 편집');
-    return true;
-  });
-  if (ok) { setDirty(false); toast(log.share ? '저장했어요. 공유본에도 반영하려면 "공유본 갱신"을 눌러 주세요.' : '저장했어요.'); drawAll(); }
-}
-
-// 이미지 작업처럼 파일이 이미 올라간 경우에는 로그도 바로 저장
-async function runAndSave(label, fn) {
-  const ok = await busy(async (p) => {
-    await fn(p);
-    p('로그에 반영하는 중…');
-    await saveLog(log, label);
-    return true;
-  });
-  if (ok) { setDirty(false); drawAll(); }
-  return ok;
-}
-
-// ---------------- 공유 ----------------
-function drawShare() {
-  const sec = $('#sec-share');
-  if (log.share) {
-    const url = shareUrl(log.share);
-    sec.innerHTML = `
-      <h2>공유 <span class="badge share">공유 중</span></h2>
-      <p class="hint">이 링크를 가진 사람만 볼 수 있어요. 숨긴 메시지와 🔒 비공개 이미지는 공유본에 들어가지 않아요.
-      편집 후에는 <b>공유본 갱신</b>을 눌러야 반영돼요. 방금 공유했다면 링크가 열리기까지 1~2분 걸릴 수 있어요.</p>
-      <div class="row"><input type="text" readonly value="${esc(url)}" id="share-url"><button class="btn" id="share-copy">복사</button></div>
-      <div class="meta">마지막 갱신: ${new Date(log.share.updatedAt).toLocaleString('ko-KR')}</div>
-      <div class="row">
-        <button class="btn primary" id="share-update">공유본 갱신</button>
-        <button class="btn danger" id="share-stop">공유 해제</button>
-      </div>`;
-    $('#share-copy').onclick = () => copyText(url);
-    $('#share-update').onclick = doShare;
-    $('#share-stop').onclick = async () => {
-      if (!confirm('공유를 해제할까요? 지금 링크로는 더 이상 열리지 않아요.')) return;
-      await runAndSave('공유 해제', async (p) => { p('공유 해제 중…'); await unpublishShare(log); });
-    };
-  } else {
-    sec.innerHTML = `
-      <h2>공유</h2>
-      <p class="hint">공유하면 링크를 받은 사람이 토큰 없이 읽을 수 있어요. 공유본은 암호화되어 있어서 링크가 없으면 열 수 없어요.
-      숨긴 메시지와 🔒 비공개 이미지는 빠져요.</p>
-      <button class="btn primary" id="share-start">공유 링크 만들기</button>`;
-    $('#share-start').onclick = doShare;
+  $('#ed-source').textContent = `${log.sourceLabel} · ${mode === 'roll20' ? 'Roll20 편집' : '코코포리아 블록 편집'}`;
+  $('#ed-title').textContent = log.title;
+  const names = speakerNames();
+  const whoSel = $('#f-who');
+  const cur = whoSel.value;
+  whoSel.innerHTML = `<option value="">${mode === 'roll20' ? '모두 보기 (기본값)' : '모든 발언자'}</option>`
+    + (mode === 'roll20' ? '<option value="__none__">캐릭터가 지정되지 않은 메시지</option>' : '')
+    + names.map((n) => `<option>${esc(n)}</option>`).join('');
+  whoSel.value = [...whoSel.options].some((o) => o.value === cur) ? cur : '';
+  filters.who = whoSel.value;
+  const tabSel = $('#f-tab');
+  if (tabSel) {
+    const t = tabSel.value;
+    tabSel.innerHTML = '<option value="">모든 탭</option>' + log.tabs.map((x) => `<option value="${esc(x)}">${esc(tabSetting(log, x).label)}</option>`).join('');
+    tabSel.value = log.tabs.includes(t) ? t : '';
+    filters.tab = tabSel.value;
   }
 }
 
-async function doShare() {
-  if (dirty && !confirm('저장하지 않은 편집 내용도 함께 저장하고 공유할까요?')) return;
-  const ok = await runAndSave('공유본 갱신', async (p) => {
-    p('공유본 만드는 중…');
-    log.messages.forEach((m) => { m.text = sanitizeHTML(m.text); });
-    await publishShare(log);
-  });
-  if (ok) toast('공유본을 올렸어요. 1~2분 뒤 링크가 열려요.');
+function drawAll() {
+  drawHeader();
+  drawPanel();
+  drawList();
+  updateUndo();
 }
 
-// ---------------- 등장인물 ----------------
+// ================= 메시지 목록 =================
+function filteredItems() {
+  const q = filters.q.toLowerCase();
+  const filtering = filters.tab || filters.who || q || filters.hiddenOnly;
+  return log.messages.filter((m) => {
+    if (m.kind !== 'message') {
+      if (!filtering) return true;
+      return !!q && (m.title || '').toLowerCase().includes(q);
+    }
+    if (filters.tab && m.tab !== filters.tab) return false;
+    if (filters.who === '__none__' ? !!m.name : filters.who && m.name !== filters.who) return false;
+    if (filters.hiddenOnly && !m.hidden) return false;
+    if (q && !plainText(m.text).toLowerCase().includes(q) && !(m.name || '').toLowerCase().includes(q)
+      && !(m.roll?.result || '').toLowerCase().includes(q)) return false;
+    return true;
+  });
+}
+
+function drawList(keepScroll = true) {
+  const keep = keepScroll ? (list?.count() || 0) : 0;
+  const y = window.scrollY;
+  list?.stop();
+  const box = $('#messages');
+  const theme = applyDesign(box, log, getTheme());
+  app.querySelector('.log-card').dataset.theme = theme;
+  const items = filteredItems();
+  const decorated = decorate(log, items);
+  list = renderList(box, decorated, (d) => renderBlock(log, d, { theme, edit: mode, selected }), { chunk: CONFIG.RENDER_CHUNK, initial: keep });
+  if (keepScroll) window.scrollTo(0, y);
+  const total = log.messages.filter((m) => m.kind === 'message').length;
+  $('#f-count').textContent = items.length === log.messages.length ? `블록 ${items.length}개` : `${items.length}개 표시 / 메시지 ${total}개`;
+  drawSelBar();
+}
+
+function scrollToBlock(bid) {
+  const items = filteredItems();
+  const idx = items.findIndex((m) => m.id === bid);
+  if (idx < 0) return;
+  list.ensure(idx);
+  const el = $(`#messages .blk[data-id="${bid}"]`);
+  el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  el?.classList.add('flash');
+  setTimeout(() => el?.classList.remove('flash'), 1200);
+}
+
+function move(bid, dir) {
+  const i = indexOfId(log, bid);
+  const j = i + dir;
+  if (i < 0 || j < 0 || j >= log.messages.length) return;
+  [log.messages[i], log.messages[j]] = [log.messages[j], log.messages[i]];
+}
+function insertAfter(bid, block) {
+  const i = bid === null ? log.messages.length - 1 : indexOfId(log, bid);
+  log.messages.splice(i + 1, 0, block);
+  if (block.kind === 'message' && block.tab && !log.tabs.includes(block.tab)) log.tabs.push(block.tab);
+}
+
+function confirmDelete() {
+  try { return localStorage.getItem(CONFIRM_KEY) !== 'off'; } catch { return true; }
+}
+
+function onListClick(e) {
+  const blk = e.target.closest('.blk');
+  if (!blk) return;
+  const bid = Number(blk.dataset.id);
+  const m = log.messages[indexOfId(log, bid)];
+  const act = e.target.closest('[data-act]')?.dataset.act;
+  const ins = e.target.closest('[data-ins]')?.dataset.ins;
+  if (act === 'up') change(() => move(bid, -1));
+  if (act === 'down') change(() => move(bid, 1));
+  if (act === 'hide') change(() => { m.hidden = !m.hidden; });
+  if (act === 'del') {
+    if (mode === 'roll20' && confirmDelete() && !confirm('이 메시지를 삭제할까요?')) return;
+    change(() => log.messages.splice(indexOfId(log, bid), 1));
+  }
+  if (act === 'edit') editBlock(m);
+  if (act === 'add') roll20Dialog(null, bid);
+  if (ins === 'section') sectionDialog(null, bid);
+  if (ins === 'image') imageDialog(null, bid);
+  if (ins === 'bgm') bgmDialog(null, bid);
+  if (ins === 'message') ccfoliaDialog(null, bid);
+  if (!act && !ins && selected && !e.target.classList.contains('blk-check') && !e.target.closest('a,button')) {
+    toggleSelected(bid, !selected.has(bid));
+  }
+}
+function onListChange(e) {
+  if (!e.target.classList.contains('blk-check')) return;
+  toggleSelected(Number(e.target.closest('.blk').dataset.id), e.target.checked);
+}
+
+function editBlock(m) {
+  if (m.kind === 'section') return sectionDialog(m);
+  if (m.kind === 'image') return imageDialog(m);
+  if (m.kind === 'bgm') return bgmDialog(m);
+  return mode === 'roll20' ? roll20Dialog(m) : ccfoliaDialog(m);
+}
+
+// ================= 블록 선택 모드 (코코포리아) =================
+function toggleSelectMode() {
+  selected = selected ? null : new Set();
+  $('#btn-select').classList.toggle('primary', !!selected);
+  drawList();
+}
+function toggleSelected(bid, on) {
+  if (on) selected.add(bid); else selected.delete(bid);
+  $(`#messages .blk[data-id="${bid}"]`)?.classList.toggle('selected', on);
+  const cb = $(`#messages .blk[data-id="${bid}"] .blk-check`);
+  if (cb) cb.checked = on;
+  drawSelBar();
+}
+function drawSelBar() {
+  const bar = $('#sel-bar');
+  if (!selected) { bar.hidden = true; return; }
+  bar.hidden = false;
+  const n = selected.size;
+  bar.innerHTML = `
+    <b>${n}개 선택</b>
+    <button class="btn small" data-s="up" ${n ? '' : 'disabled'}>↑ 위로</button>
+    <button class="btn small" data-s="down" ${n ? '' : 'disabled'}>↓ 아래로</button>
+    <span class="sep"></span>
+    <select id="s-tab"><option value="">탭 변경…</option>${log.tabs.map((t) => `<option value="${esc(t)}">${esc(tabSetting(log, t).label)}</option>`).join('')}</select>
+    <input type="text" id="s-name" list="dl-names" placeholder="발언자 변경…" style="width:130px">
+    <datalist id="dl-names">${speakerNames().map((x) => `<option value="${esc(x)}">`).join('')}</datalist>
+    <button class="btn small" data-s="name" ${n ? '' : 'disabled'}>적용</button>
+    <span class="sep"></span>
+    <button class="btn small" data-s="hide" ${n ? '' : 'disabled'}>숨김</button>
+    <button class="btn small" data-s="show" ${n ? '' : 'disabled'}>보이기</button>
+    <button class="btn small danger" data-s="del" ${n ? '' : 'disabled'}>삭제</button>
+    <button class="btn small ghost" data-s="clear">선택 해제</button>`;
+  const sel = () => log.messages.filter((m) => selected.has(m.id));
+  bar.querySelector('#s-tab').onchange = (e) => {
+    const t = e.target.value;
+    if (t && n) change(() => sel().forEach((m) => { if (m.kind === 'message') m.tab = t; }));
+  };
+  bar.onclick = (e) => {
+    const s = e.target.dataset.s;
+    if (!s) return;
+    if (s === 'clear') { selected.clear(); drawList(); }
+    if (s === 'up') change(() => { for (let i = 1; i < log.messages.length; i++) if (selected.has(log.messages[i].id) && !selected.has(log.messages[i - 1].id)) move(log.messages[i].id, -1); });
+    if (s === 'down') change(() => { for (let i = log.messages.length - 2; i >= 0; i--) if (selected.has(log.messages[i].id) && !selected.has(log.messages[i + 1].id)) move(log.messages[i].id, 1); });
+    if (s === 'name') {
+      const name = $('#s-name').value.trim();
+      if (name) change(() => sel().forEach((m) => { if (m.kind === 'message') m.name = name; }), { all: true });
+    }
+    if (s === 'hide') change(() => sel().forEach((m) => { if (m.kind === 'message') m.hidden = true; }));
+    if (s === 'show') change(() => sel().forEach((m) => { if (m.kind === 'message') m.hidden = false; }));
+    if (s === 'del') change(() => { log.messages = log.messages.filter((m) => !selected.has(m.id)); selected.clear(); });
+  };
+}
+
+// ================= 대화상자 =================
+function openForm(title, body, onOk, { okLabel = '확인', wide = true } = {}) {
+  const dlg = $('#dlg-form');
+  dlg.classList.toggle('wide', wide);
+  dlg.innerHTML = `<h3>${esc(title)}</h3><div class="form-body">${body}</div>
+    <div class="row end"><button class="btn ghost" data-f="cancel">취소</button><button class="btn primary" data-f="ok">${esc(okLabel)}</button></div>`;
+  const ok = async () => {
+    const r = await onOk(dlg);
+    if (r !== false) dlg.close();
+  };
+  dlg.querySelector('[data-f=cancel]').onclick = () => dlg.close();
+  dlg.querySelector('[data-f=ok]').onclick = ok;
+  dlg.onkeydown = (e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); ok(); } };
+  dlg.showModal();
+  return dlg;
+}
+
+function speakerNames() {
+  const names = [];
+  for (const m of log.messages) if (m.kind === 'message' && m.name && !names.includes(m.name)) names.push(m.name);
+  for (const n of Object.keys(log.speakers)) if (!names.includes(n)) names.push(n);
+  return names;
+}
+
+// ---------- 코코포리아: 대사 편집 / 대사 추가 ----------
+function ccfoliaDialog(m, afterId) {
+  const isNew = !m;
+  const tab = m?.tab || log.messages[indexOfId(log, afterId)]?.tab || log.tabs[0] || 'main';
+  const name = m?.name ?? log.messages[indexOfId(log, afterId)]?.name ?? '';
+  const dlg = openForm(isNew ? '대사 추가' : '블록 편집', `
+    <div class="row">
+      <label class="inline">탭 <input type="text" id="e-tab" list="dl-tabs" value="${esc(tab)}"></label>
+      <label class="inline">발언자 <input type="text" id="e-name" list="dl-names2" value="${esc(name)}"></label>
+      <datalist id="dl-tabs">${log.tabs.map((t) => `<option value="${esc(t)}">`).join('')}</datalist>
+      <datalist id="dl-names2">${speakerNames().map((x) => `<option value="${esc(x)}">`).join('')}</datalist>
+    </div>
+    <div class="rich-bar">
+      <button type="button" data-cmd="bold" title="굵게"><b>B</b></button>
+      <button type="button" data-cmd="italic" title="기울임"><i>I</i></button>
+      <button type="button" data-cmd="underline" title="밑줄"><u>U</u></button>
+      <button type="button" data-cmd="strikeThrough" title="취소선"><s>S</s></button>
+      <label title="글자색">A<input type="color" data-cmd="foreColor" value="#e05a5a"></label>
+      <label title="배경색" class="hl">A<input type="color" data-cmd="hiliteColor" value="#ffe066"></label>
+      <button type="button" data-cmd="removeFormat" title="서식 지우기">✕ 서식</button>
+    </div>
+    <div class="rich" contenteditable="true">${m ? displayText(m.text) : ''}</div>
+    ${m?.roll ? `<p class="hint">주사위 결과는 그대로 유지돼요: ${esc(m.roll.result.split('\n')[0])}…</p>` : ''}
+    <p class="hint">Ctrl+Enter로 확인</p>`, (d) => {
+    const text = sanitizeHTML(storeText(d.querySelector('.rich').innerHTML));
+    const newTab = d.querySelector('#e-tab').value.trim() || 'main';
+    const newName = d.querySelector('#e-name').value.trim();
+    change(() => {
+      if (isNew) {
+        insertAfter(afterId, { id: nextId(log), kind: 'message', tab: newTab, name: newName, color: '', avatar: '', text, roll: null, type: 'talk', time: '', timestamp: null, hidden: false });
+      } else {
+        Object.assign(m, { text, tab: newTab, name: newName });
+        if (!log.tabs.includes(newTab)) log.tabs.push(newTab);
+      }
+    }, { all: true });
+  });
+  setupRichBar(dlg);
+  resolvePrivateImages(dlg);
+  dlg.querySelector('.rich').focus();
+}
+
+function setupRichBar(dlg) {
+  const rich = dlg.querySelector('.rich');
+  let range = null;
+  const save = () => {
+    const s = getSelection();
+    if (s.rangeCount && rich.contains(s.anchorNode)) range = s.getRangeAt(0).cloneRange();
+  };
+  const restore = () => {
+    rich.focus();
+    if (range) { const s = getSelection(); s.removeAllRanges(); s.addRange(range); }
+  };
+  rich.addEventListener('keyup', save);
+  rich.addEventListener('mouseup', save);
+  rich.addEventListener('blur', save);
+  document.execCommand('styleWithCSS', false, true);
+  dlg.querySelectorAll('.rich-bar button').forEach((b) => b.addEventListener('mousedown', (e) => {
+    e.preventDefault();
+    restore();
+    document.execCommand(b.dataset.cmd, false, null);
+    save();
+  }));
+  dlg.querySelectorAll('.rich-bar input[type=color]').forEach((inp) => inp.addEventListener('input', () => {
+    restore();
+    document.execCommand(inp.dataset.cmd, false, inp.value);
+    save();
+  }));
+}
+
+// ---------- Roll20: 메시지 편집 / 추가 ----------
+// Roll20 표기: *기울임* **굵게** ***굵게+기울임***
+function htmlToMarkup(html) {
+  const tpl = document.createElement('template');
+  tpl.innerHTML = html;
+  const simple = [...tpl.content.querySelectorAll('*')].every((el) =>
+    /^(B|STRONG|I|EM|BR)$/.test(el.tagName) && !el.attributes.length);
+  if (!simple) return null;
+  const walk = (node) => [...node.childNodes].map((n) => {
+    if (n.nodeType === 3) return n.textContent;
+    if (n.tagName === 'BR') return '\n';
+    const inner = walk(n);
+    return /^(B|STRONG)$/.test(n.tagName) ? `**${inner}**` : `*${inner}*`;
+  }).join('');
+  return walk(tpl.content);
+}
+function markupToHtml(text) {
+  return esc(text)
+    .replace(/\*\*\*([^*\n]+?)\*\*\*/g, '<strong><em>$1</em></strong>')
+    .replace(/\*\*([^*\n]+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*([^*\n]+?)\*/g, '<em>$1</em>')
+    .replace(/\n/g, '<br>');
+}
+
+function roll20Dialog(m, afterId) {
+  const isNew = !m;
+  const markup = m ? htmlToMarkup(m.text) : '';
+  const raw = markup === null;
+  const prev = log.messages[indexOfId(log, afterId)];
+  openForm(isNew ? '메시지 추가' : '메시지 편집', `
+    <div class="form">
+      <label>캐릭터 이름 <input type="text" id="r-name" list="dl-names3" value="${esc(m ? m.name : prev?.name || '')}"></label>
+      <datalist id="dl-names3">${speakerNames().map((x) => `<option value="${esc(x)}">`).join('')}</datalist>
+      <label>아바타 이미지 URL (없으면 빈칸) <input type="text" id="r-avatar" value="${esc(m ? m.avatar : '')}"></label>
+      <label>메시지 내용 <textarea id="r-text" rows="7">${esc(raw ? m.text : markup)}</textarea></label>
+    </div>
+    ${raw
+      ? '<p class="hint warn-text">⚠ 주사위·표·꾸민 글씨 같은 Roll20 기능이 들어 있는 메시지라 HTML을 직접 고쳐요. 고친 뒤 제대로 표시되지 않을 수 있어요.</p>'
+      : '<p class="hint"><code>*기울임*</code> <code>**굵게**</code> <code>***굵게+기울임***</code> 표기를 쓸 수 있어요.</p>'}`, (d) => {
+    const val = d.querySelector('#r-text').value;
+    const text = raw ? sanitizeHTML(val) : markupToHtml(val);
+    const name = d.querySelector('#r-name').value.trim();
+    const avatar = d.querySelector('#r-avatar').value.trim();
+    change(() => {
+      if (isNew) insertAfter(afterId, { id: nextId(log), kind: 'message', tab: prev?.tab || 'main', name, color: '', avatar, text, roll: null, type: name ? 'talk' : 'desc', time: '', timestamp: null, hidden: false });
+      else Object.assign(m, { text, name, avatar });
+    }, { all: true });
+  });
+}
+
+// ---------- 분할 · 삽화 · BGM ----------
+function sectionDialog(m, afterId) {
+  openForm(m ? '섹션 제목 수정' : '분할 (섹션 나누기)', `
+    <div class="form"><label>섹션 제목 <input type="text" id="s-title" value="${esc(m?.title || '')}" placeholder="예: 2일차 밤"></label></div>
+    <p class="hint">읽기 화면 왼쪽 아래 목차(☰)에서 섹션으로 바로 이동할 수 있어요.</p>`, (d) => {
+    const title = d.querySelector('#s-title').value.trim() || '섹션';
+    change(() => { if (m) m.title = title; else insertAfter(afterId, { id: nextId(log), kind: 'section', title }); }, { all: true });
+  }, { wide: false });
+  $('#s-title').focus();
+}
+
+function imageDialog(m, afterId) {
+  openForm(m ? '삽화 수정' : '삽화 넣기', `
+    <div class="form">
+      ${m ? `<img class="dlg-thumb" ${imgSrcAttrs(m.src)} alt="">` : ''}
+      <label>이미지 파일 <input type="file" id="i-file" accept="image/*"></label>
+      <label>또는 이미지 주소 <input type="text" id="i-url" value="${esc(m && !m.src.startsWith(PRIVATE_PREFIX) ? m.src : '')}" placeholder="https://..."></label>
+      <label>파일로 올릴 때 <select id="i-privacy"><option value="public">공개</option><option value="private">🔒 비공개</option></select></label>
+      <div class="row"><label class="inline">크기 <input type="number" id="i-width" value="${m?.width || 100}" min="1" style="width:90px"></label>
+        <select id="i-unit"><option value="%"${m?.unit !== 'px' ? ' selected' : ''}>%</option><option value="px"${m?.unit === 'px' ? ' selected' : ''}>px</option></select></div>
+    </div>`, async (d) => {
+    const file = d.querySelector('#i-file').files[0];
+    const url = d.querySelector('#i-url').value.trim();
+    const width = Number(d.querySelector('#i-width').value) || 100;
+    const unit = d.querySelector('#i-unit').value;
+    let src = m?.src || '';
+    if (file) {
+      const res = await busy(async (p) => storeImages([{ key: 'i', blob: file, privacy: d.querySelector('#i-privacy').value, name: file.name }], p));
+      if (!res) return false;
+      src = res.i;
+    } else if (url) src = url;
+    if (!src) { toast('이미지 파일이나 주소를 넣어 주세요.', true); return false; }
+    change(() => {
+      if (m) Object.assign(m, { src, width, unit });
+      else insertAfter(afterId, { id: nextId(log), kind: 'image', src, width, unit });
+    }, { all: true });
+    if (file) toast('이미지를 올렸어요. 로그도 저장해 주세요.');
+  });
+  resolvePrivateImages($('#dlg-form'));
+}
+
+function bgmDialog(m, afterId) {
+  openForm(m ? 'BGM 수정' : 'BGM 넣기', `
+    <div class="form">
+      <label>유튜브 주소 <input type="text" id="b-url" value="${esc(m?.url || '')}" placeholder="https://www.youtube.com/watch?v=..."></label>
+      <label>표시할 제목 <input type="text" id="b-title" value="${esc(m?.title || '')}" placeholder="예: 비 오는 밤"></label>
+    </div>
+    <p class="hint">읽기 화면에서 누르면 오른쪽 아래 미니 플레이어로 재생돼요. 다른 BGM을 누르면 바로 바뀌어요.</p>`, (d) => {
+    const url = d.querySelector('#b-url').value.trim();
+    if (!youtubeId(url)) { toast('유튜브 영상 주소를 넣어 주세요.', true); return false; }
+    const title = d.querySelector('#b-title').value.trim();
+    change(() => {
+      if (m) Object.assign(m, { url, title });
+      else insertAfter(afterId, { id: nextId(log), kind: 'bgm', url, title });
+    }, { all: true });
+  }, { wide: false });
+}
+
+// ================= 사이드 패널 =================
+function drawPanel() {
+  app.querySelectorAll('.ed-tabs button').forEach((b) => b.classList.toggle('active', b.dataset.panel === panel));
+  const box = $('#ed-panel');
+  ({ basic: panelBasic, tabs: panelTabs, chars: panelChars, illust: panelIllust, design: panelDesign, bulk: panelBulk, images: panelImages, share: panelShare }[panel] || panelBasic)(box);
+  resolvePrivateImages(box);
+}
+
+const sw = (key, on, label, help = '') => `
+  <label class="switch-row"><span><b>${label}</b>${help ? `<small>${help}</small>` : ''}</span>
+  <input type="checkbox" class="switch" data-k="${key}"${on ? ' checked' : ''}></label>`;
+
+// ---------- 기본 ----------
+function panelBasic(box) {
+  box.innerHTML = `
+    <div class="form">
+      <label>제목 <input type="text" id="p-title" value="${esc(log.title)}"></label>
+      <label>분류 <input type="text" id="p-campaign" value="${esc(log.campaign || '')}"></label>
+    </div>
+    <p class="meta">메시지 ${log.messages.filter((m) => m.kind === 'message').length}개 · 원본: ${esc(log.originalName)}<br>마지막 저장 ${new Date(log.updatedAt).toLocaleString('ko-KR')}</p>
+    ${mode === 'roll20' ? `
+      <h4>개별 편집 옵션</h4>
+      <p class="hint">오른쪽 메시지에 마우스를 올리면 ↑↓ 이동, ＋ 아래에 추가, ✎ 편집, 🗑 삭제 버튼이 나와요.</p>
+      ${sw('confirm', confirmDelete(), '메시지 삭제 시 재확인', '개별 메시지를 삭제할 때 한 번 더 물어봐요.')}` : `
+      <h4>사용법</h4>
+      <p class="hint">블록에 마우스를 올리면 오른쪽 위에 ↑↓ 이동, 🙈 숨김, ✎ 편집, 🗑 삭제가 나와요.
+      블록 아래쪽에 마우스를 올리면 <b>분할 · 삽화 · BGM · 대사 추가</b> 버튼이 나와요.
+      Ctrl+Z 실행 취소, Ctrl+Y 다시 실행, Ctrl+S 저장.</p>`}`;
+  box.querySelector('#p-title').onchange = (e) => change(() => { log.title = e.target.value.trim() || log.title; });
+  box.querySelector('#p-campaign').onchange = (e) => change(() => { log.campaign = e.target.value.trim(); });
+  box.querySelector('[data-k=confirm]')?.addEventListener('change', (e) => {
+    try { localStorage.setItem(CONFIRM_KEY, e.target.checked ? 'on' : 'off'); } catch { /* 무시 */ }
+  });
+}
+
+// ---------- 탭 (코코포리아) ----------
+function panelTabs(box) {
+  const chips = (opt) => `<div class="chips">${Object.entries(TAB_TYPES).map(([t, l]) =>
+    `<button class="chip${log.tabOptions[opt][t] ? ' on' : ''}" data-opt="${opt}" data-type="${t}">${l}</button>`).join('')}</div>`;
+  const counts = {};
+  for (const m of log.messages) if (m.kind === 'message') counts[m.tab] = (counts[m.tab] || 0) + 1;
+  box.innerHTML = `
+    <h4>탭 이름 표시 <small>켜진 종류의 탭은 메시지에 탭 이름이 붙어요</small></h4>${chips('showName')}
+    <h4>발언자별 통합 <small>같은 사람의 연속 대사를 한 블록처럼</small></h4>${chips('mergeSpeaker')}
+    <h4>탭별 통합 <small>같은 탭의 연속 블록을 하나로 이어 줘요</small></h4>${chips('mergeTab')}
+    <div class="row between"><h4>개별 탭 설정</h4><button class="btn small" id="p-random">🎨 무작위 색상</button></div>
+    <div class="tab-list">${log.tabs.map((t, i) => {
+      const s = tabSetting(log, t);
+      return `<div class="tab-row" data-i="${i}">
+        <div class="row">
+          <input type="checkbox" class="switch" data-f="visible"${s.visible ? ' checked' : ''} title="읽기 화면·공유본에 표시">
+          <input type="text" data-f="label" value="${esc(s.label)}" title="표시 이름">
+          <span class="meta">${counts[t] || 0}개</span>
+        </div>
+        <div class="row">
+          <div class="seg-btns">${Object.entries(TAB_TYPES).map(([k, l]) => `<button class="${s.type === k ? 'on' : ''}" data-type-set="${k}">${l}</button>`).join('')}</div>
+          <input type="color" data-f="color" value="${toHex(s.color || '#a593d6')}" title="탭 색">
+          <button class="fmt${s.bold ? ' on' : ''}" data-f="bold" title="굵게"><b>B</b></button>
+          <button class="fmt${s.italic ? ' on' : ''}" data-f="italic" title="기울임"><i>I</i></button>
+        </div>
+      </div>`;
+    }).join('')}</div>
+    <p class="hint">탭 종류: <b>잡담</b>은 작고 흐리게, <b>정보</b>는 상자, <b>비밀</b>은 보라색 상자로 보여요. 꺼 둔 탭은 읽기 화면과 공유본에서 빠져요.</p>`;
+
+  const setTab = (i, patch) => { const t = log.tabs[i]; log.tabSettings[t] = { ...tabSetting(log, t), ...patch }; };
+  box.onclick = (e) => {
+    const chip = e.target.closest('[data-opt]');
+    if (chip) change(() => { const o = log.tabOptions[chip.dataset.opt]; o[chip.dataset.type] = !o[chip.dataset.type]; }, { all: true });
+    const row = e.target.closest('.tab-row');
+    const typeBtn = e.target.closest('[data-type-set]');
+    if (row && typeBtn) change(() => setTab(Number(row.dataset.i), { type: typeBtn.dataset.typeSet }), { all: true });
+    const fmt = e.target.closest('.fmt');
+    if (row && fmt) change(() => { const s = tabSetting(log, log.tabs[row.dataset.i]); setTab(Number(row.dataset.i), { [fmt.dataset.f]: !s[fmt.dataset.f] }); }, { all: true });
+    if (e.target.id === 'p-random') change(() => log.tabs.forEach((t, i) => setTab(i, { color: randomColor() })), { all: true });
+  };
+  box.onchange = (e) => {
+    const row = e.target.closest('.tab-row');
+    if (!row) return;
+    const f = e.target.dataset.f;
+    const v = f === 'visible' ? e.target.checked : e.target.value.trim();
+    if (f === 'visible' || f === 'label' || f === 'color') change(() => setTab(Number(row.dataset.i), { [f]: f === 'label' ? (v || log.tabs[row.dataset.i]) : v }), { all: true });
+  };
+}
+
+// ---------- 캐릭터 (코코포리아) ----------
+let charStore = null;
 function speakerDefaults() {
   const map = {};
   for (const m of log.messages) {
-    if (!m.name) continue;
+    if (m.kind !== 'message' || !m.name) continue;
     const d = (map[m.name] ||= { color: '', avatar: '', count: 0 });
     if (!d.color && m.color) d.color = m.color;
     if (!d.avatar && m.avatar) d.avatar = m.avatar;
     d.count++;
   }
+  for (const n of Object.keys(log.speakers)) map[n] ||= { color: '', avatar: '', count: 0 };
   return map;
 }
-
 function thumb(ref) {
   const kind = refKind(ref);
   if (kind === 'private') return `src="${LOCK_SRC}" data-private="${esc(ref.slice(PRIVATE_PREFIX.length))}"`;
@@ -220,70 +643,246 @@ function thumb(ref) {
   return `src="${esc(ref)}"`;
 }
 
-function drawSpeakers() {
+function panelChars(box) {
   const defs = speakerDefaults();
-  const box = $('#speakers');
-  box.innerHTML = Object.entries(defs).map(([name, d]) => {
-    const sp = log.speakers[name] || {};
-    const avatar = sp.avatar || d.avatar;
-    return `
-      <div class="speaker" data-name="${esc(name)}">
-        <img class="speaker-avatar" ${thumb(avatar)} alt="">
+  const d = log.design;
+  box.innerHTML = `
+    <h4>나레이션</h4>
+    <p class="hint">나레이션으로 지정한 캐릭터의 대사는 이름·스탠딩 없이 본문만 보여요.</p>
+    <div class="row"><span class="meta">출력 방식</span>
+      <select id="p-narr"><option value="center"${d.narration === 'center' ? ' selected' : ''}>기본 (가운데 정렬)</option>
+      <option value="italic"${d.narration === 'italic' ? ' selected' : ''}>이탤릭</option>
+      <option value="paragraph"${d.narration === 'paragraph' ? ' selected' : ''}>단락 (왼쪽 정렬 문단)</option></select></div>
+    ${sw('narrationSplit', d.narrationSplit, '나레이션 문단 자동 나누기', '줄바꿈마다 문단 간격을 넣어요.')}
+    ${sw('narrationInSecret', d.narrationInSecret, '비밀 탭에도 적용')}
+
+    <h4>발언자 목록</h4>
+    <div class="row"><input type="text" id="p-newchar" placeholder="추가할 캐릭터 이름"><button class="btn small" id="p-addchar">추가</button></div>
+    <div class="row">
+      <span class="meta">새로 올리는 스탠딩:</span>
+      <select id="p-avpriv"><option value="public">공개</option><option value="private">🔒 비공개</option></select>
+      <button class="btn small" id="p-loadstore">📦 보관함에서 불러오기</button>
+    </div>
+    <div class="speakers">${Object.entries(defs).map(([name, df]) => {
+      const sp = log.speakers[name] || {};
+      return `<div class="speaker" data-name="${esc(name)}">
+        <img class="speaker-avatar" ${thumb(sp.avatar || df.avatar)} alt="">
         <div class="speaker-main">
-          <div><b>${esc(name)}</b> <span class="meta">${d.count}개</span></div>
+          <div class="row"><b>${esc(name)}</b><span class="meta">${df.count}개</span>
+            <label class="check"><input type="checkbox" data-sp="narrator"${sp.narrator ? ' checked' : ''}> 나레이션</label></div>
           <div class="row">
-            <input type="color" value="${toHex(sp.color || d.color)}" data-sp="color" title="이름 색">
-            <input type="text" value="${esc(sp.avatar || '')}" placeholder="아바타 주소 (비우면 원래 아바타)" data-sp="avatar">
+            <input type="color" value="${toHex(sp.color || df.color)}" data-sp="color" title="이름 색">
+            <input type="text" value="${esc(sp.avatar || '')}" placeholder="스탠딩 이미지 URL (비우면 원래 이미지)" data-sp="avatar">
+          </div>
+          <div class="row">
             <label class="btn small">파일<input type="file" accept="image/*" data-sp="file" hidden></label>
             <button class="btn small ghost" data-sp="reset">기본값</button>
+            <button class="btn small ghost" data-sp="store">📦 보관함에 저장</button>
           </div>
         </div>
       </div>`;
-  }).join('');
-  resolvePrivateImages(box);
+    }).join('')}</div>
+    <p class="hint">캐릭터 보관함은 보관함(비공개 저장소)에 저장돼서 다른 로그·다른 기기에서도 불러올 수 있어요.</p>`;
 
-  box.onchange = async (e) => {
+  box.querySelector('#p-narr').onchange = (e) => change(() => { log.design.narration = e.target.value; });
+  box.querySelectorAll('.switch-row [data-k]').forEach((c) => c.onchange = () => change(() => { log.design[c.dataset.k] = c.checked; }));
+  box.querySelector('#p-addchar').onclick = () => {
+    const n = box.querySelector('#p-newchar').value.trim();
+    if (!n) return;
+    change(() => { log.speakers[n] ||= { color: '', avatar: '', narrator: false }; }, { all: true });
+  };
+  box.querySelector('#p-loadstore').onclick = async () => {
+    const chars = await busy(async (p) => { p('캐릭터 보관함 불러오는 중…'); return (charStore ||= await loadCharacters()); });
+    if (!chars) return;
+    const hits = Object.keys(defs).filter((n) => chars[n]);
+    if (!hits.length) return toast('보관함에 같은 이름의 캐릭터가 없어요.', true);
+    change(() => hits.forEach((n) => { log.speakers[n] = { ...log.speakers[n], color: chars[n].color || '', avatar: chars[n].avatar || '' }; }), { all: true });
+    toast(`${hits.length}명의 설정을 불러왔어요.`);
+  };
+
+  const spOf = (row) => (log.speakers[row.dataset.name] ||= { color: '', avatar: '', narrator: false });
+  box.querySelector('.speakers').onchange = async (e) => {
     const row = e.target.closest('.speaker');
     if (!row) return;
-    const name = row.dataset.name;
-    const sp = (log.speakers[name] ||= { color: '', avatar: '' });
-    const kind = e.target.dataset.sp;
-    if (kind === 'color') sp.color = e.target.value;
-    if (kind === 'avatar') sp.avatar = e.target.value.trim();
-    if (kind === 'file' && e.target.files[0]) {
+    const k = e.target.dataset.sp;
+    if (k === 'narrator') change(() => { spOf(row).narrator = e.target.checked; });
+    if (k === 'color') change(() => { spOf(row).color = e.target.value; }, { all: true });
+    if (k === 'avatar') change(() => { spOf(row).avatar = e.target.value.trim(); }, { all: true });
+    if (k === 'file' && e.target.files[0]) {
       const file = e.target.files[0];
-      const privacy = $('#avatar-privacy').value;
-      await runAndSave('아바타 변경', async (p) => {
-        const res = await storeImages([{ key: 'a', blob: file, privacy, name: file.name }], p);
-        sp.avatar = res.a;
-      });
-      return;
+      const res = await busy((p) => storeImages([{ key: 'a', blob: file, privacy: box.querySelector('#p-avpriv').value, name: file.name }], p));
+      if (res) { change(() => { spOf(row).avatar = res.a; }, { all: true }); toast('스탠딩을 올렸어요. 로그도 저장해 주세요.'); }
     }
-    setDirty();
-    drawSpeakers();
-    drawMessages();
   };
-  box.onclick = (e) => {
-    if (e.target.dataset.sp !== 'reset') return;
-    delete log.speakers[e.target.closest('.speaker').dataset.name];
-    setDirty();
-    drawSpeakers();
-    drawMessages();
+  box.querySelector('.speakers').onclick = async (e) => {
+    const row = e.target.closest('.speaker');
+    const k = e.target.dataset.sp;
+    if (!row || !k) return;
+    if (k === 'reset') change(() => { delete log.speakers[row.dataset.name]; }, { all: true });
+    if (k === 'store') {
+      const name = row.dataset.name;
+      const df = defs[name];
+      const sp = log.speakers[name] || {};
+      const ok = await busy(async (p) => {
+        p('캐릭터 보관함에 저장하는 중…');
+        charStore ||= await loadCharacters();
+        charStore[name] = { color: sp.color || df.color || '', avatar: sp.avatar || df.avatar || '' };
+        await saveCharacters(charStore);
+        return true;
+      });
+      if (ok) toast(`"${name}"을(를) 보관함에 저장했어요.`);
+    }
   };
 }
 
-// ---------------- 이미지 ----------------
+// ---------- 삽화 (코코포리아) ----------
+function panelIllust(box) {
+  const imgs = log.messages.filter((m) => m.kind === 'image');
+  box.innerHTML = `
+    <h4>일괄 설정 변경</h4>
+    <div class="row"><input type="number" id="p-bw" value="100" min="1" style="width:90px">
+      <select id="p-bu"><option value="%">%</option><option value="px">px</option></select>
+      <button class="btn small" id="p-bapply">일괄 적용</button></div>
+    <div class="row between"><h4>삽화 목록 <small>${imgs.length}개</small></h4><button class="btn small" id="p-addimg">＋ 맨 끝에 삽화</button></div>
+    ${imgs.length ? `<ul class="illust-list">${imgs.map((m) => `
+      <li data-id="${m.id}">
+        <img ${thumb(m.src)} alt="">
+        <div class="row">
+          <span class="meta">#${m.id}</span>
+          <input type="number" data-w value="${m.width || 100}" min="1" style="width:76px">
+          <select data-u><option value="%"${m.unit !== 'px' ? ' selected' : ''}>%</option><option value="px"${m.unit === 'px' ? ' selected' : ''}>px</option></select>
+          <button class="btn small" data-go>위치로</button>
+        </div>
+      </li>`).join('')}</ul>` : '<p class="hint">아직 삽화가 없어요. 블록 아래쪽에 마우스를 올려 [삽화]를 누르면 넣을 수 있어요.</p>'}`;
+  box.querySelector('#p-bapply').onclick = () => {
+    const w = Number(box.querySelector('#p-bw').value) || 100;
+    const u = box.querySelector('#p-bu').value;
+    change(() => imgs.forEach((m) => { m.width = w; m.unit = u; }), { all: true });
+  };
+  box.querySelector('#p-addimg').onclick = () => imageDialog(null, null);
+  box.querySelector('.illust-list')?.addEventListener('change', (e) => {
+    const li = e.target.closest('li');
+    const m = log.messages[indexOfId(log, Number(li.dataset.id))];
+    change(() => { m.width = Number(li.querySelector('[data-w]').value) || 100; m.unit = li.querySelector('[data-u]').value; });
+  });
+  box.querySelector('.illust-list')?.addEventListener('click', (e) => {
+    if (e.target.dataset.go !== undefined) scrollToBlock(Number(e.target.closest('li').dataset.id));
+  });
+}
+
+// ---------- 디자인 ----------
+function panelDesign(box) {
+  const d = log.design;
+  box.innerHTML = mode === 'ccfolia' ? `
+    <h4>테마</h4>
+    <div class="seg-btns wide" id="p-theme">
+      <button data-v=""${!d.theme ? ' class="on"' : ''}>보는 사람 설정</button>
+      <button data-v="dark"${d.theme === 'dark' ? ' class="on"' : ''}>다크 모드</button>
+      <button data-v="light"${d.theme === 'light' ? ' class="on"' : ''}>화이트 모드</button>
+    </div>
+    <h4>로그 표시</h4>
+    ${sw('dividers', d.dividers, '로그 구분선 표시')}
+    ${sw('grayChat', d.grayChat, '잡담 색상을 회색으로 통일')}
+    ${sw('hideAvatar', d.hideAvatar, '스탠딩 숨김')}
+    ${sw('faceCrop', d.faceCrop, '얼굴 위주 크롭 (상단 1:1)')}
+    ${sw('avatarNoBg', d.avatarNoBg, '스탠딩 배경 숨김')}
+    ${fontControls(d)}` : `
+    <h4>디자인 옵션</h4>
+    ${sw('dividers', !d.dividers, '구분선 삭제', '메시지 사이 구분선을 없애요.')}
+    ${sw('mineGray', d.mineGray, '내 메시지 색 통일', '내가 쓴 메시지의 배경을 회색으로 바꿔요.')}
+    ${sw('tableFit', d.tableFit, '표 너비 최적화', '표 너비가 화면 크기에 맞춰져요.')}
+    ${sw('hideAvatar', d.hideAvatar, '아바타 숨김')}
+    <h4>테마</h4>
+    <div class="seg-btns wide" id="p-theme">
+      <button data-v="light"${d.theme === 'light' ? ' class="on"' : ''}>밝게 (Roll20)</button>
+      <button data-v="dark"${d.theme === 'dark' ? ' class="on"' : ''}>어둡게</button>
+      <button data-v=""${!d.theme ? ' class="on"' : ''}>보는 사람 설정</button>
+    </div>
+    ${fontControls(d)}`;
+  box.querySelector('#p-theme').onclick = (e) => {
+    const b = e.target.closest('[data-v]');
+    if (b) change(() => { log.design.theme = b.dataset.v; }, { all: true });
+  };
+  box.querySelectorAll('.switch-row [data-k]').forEach((c) => c.onchange = () => change(() => {
+    log.design[c.dataset.k] = (mode === 'roll20' && c.dataset.k === 'dividers') ? !c.checked : c.checked;
+  }));
+  box.querySelector('#p-font').onchange = (e) => change(() => { log.design.font = e.target.value; });
+  box.querySelector('#p-size').oninput = (e) => { box.querySelector('#p-size-v').textContent = `${e.target.value}px`; };
+  box.querySelector('#p-size').onchange = (e) => change(() => { log.design.fontSize = Number(e.target.value); });
+  box.querySelector('#p-remember').onclick = async () => {
+    const ok = await busy(async (p) => {
+      p('기본값으로 저장하는 중…');
+      const s = await loadSettings();
+      s.designDefaults ||= {};
+      s.designDefaults[designGroup(log.source)] = { ...log.design };
+      await saveSettings(s);
+      return true;
+    });
+    if (ok) toast(`앞으로 올리는 ${mode === 'roll20' ? 'Roll20' : '코코포리아'} 로그에 이 디자인이 적용돼요.`);
+  };
+}
+function fontControls(d) {
+  return `
+    <h4>글꼴</h4>
+    <select id="p-font">${FONTS.map((f) => `<option value="${esc(f.value)}"${d.font === f.value ? ' selected' : ''}>${esc(f.label)}</option>`).join('')}</select>
+    <div class="row"><span class="meta">전체 크기</span><input type="range" id="p-size" min="12" max="22" value="${d.fontSize || 15}"><span id="p-size-v" class="meta">${d.fontSize || 15}px</span></div>
+    <button class="btn small" id="p-remember">💾 이 디자인을 새 로그 기본값으로 기억하기</button>`;
+}
+
+// ---------- 일괄 편집 (Roll20) ----------
+function panelBulk(box) {
+  const names = speakerNames();
+  const hiddenCount = log.messages.filter(isRoll20Hidden).length;
+  box.innerHTML = `
+    <h4>이미지 주소 바꾸기</h4>
+    <p class="hint">채팅 안의 이미지를 확인하고 주소를 바꿀 수 있어요.</p>
+    <button class="btn small" id="b-images">목록 보기</button>
+
+    <h4>특정 캐릭터 메시지 일괄 삭제</h4>
+    <div class="row"><select id="b-who">${names.map((n) => `<option>${esc(n)}</option>`).join('')}</select>
+      <button class="btn small danger" id="b-delwho">삭제하기</button></div>
+
+    <h4>숨김 메시지 일괄 삭제</h4>
+    <p class="hint">Roll20에서 숨김 처리된 메시지("This message has been hidden.")를 모두 지워요. 지금 ${hiddenCount}개 있어요.</p>
+    <button class="btn small danger" id="b-delhidden" ${hiddenCount ? '' : 'disabled'}>삭제하기</button>
+
+    <h4>연속된 메시지 사이 구분선 삭제</h4>
+    ${sw('mergeConsecutive', log.design.mergeConsecutive, '이름·아바타 반복 없애기', '한 캐릭터가 연속으로, 또는 시간을 두고 이어서 쓴 메시지에 구분선·이름·아바타가 반복되는 부분을 없애요.')}
+    <p class="hint">실수로 지웠다면 ↶ 실행 취소로 되돌릴 수 있어요.</p>`;
+  box.querySelector('#b-images').onclick = () => { panel = 'images'; drawPanel(); };
+  box.querySelector('#b-delwho').onclick = () => {
+    const n = box.querySelector('#b-who').value;
+    const c = log.messages.filter((m) => m.kind === 'message' && m.name === n).length;
+    if (n && confirm(`"${n}"의 메시지 ${c}개를 모두 삭제할까요?`)) change(() => { log.messages = log.messages.filter((m) => !(m.kind === 'message' && m.name === n)); }, { all: true });
+  };
+  box.querySelector('#b-delhidden').onclick = () => change(() => { log.messages = log.messages.filter((m) => !isRoll20Hidden(m)); }, { all: true });
+  box.querySelector('[data-k=mergeConsecutive]').onchange = (e) => change(() => { log.design.mergeConsecutive = e.target.checked; });
+}
+
+// ================= 이미지 =================
 const KIND_LABEL = { public: '공개', private: '🔒 비공개', external: '⚠ 보관 안 됨', embedded: '⚠ 보관 안 됨' };
 
-function drawImages() {
+// 이미지 파일이 이미 올라간 작업은 로그도 바로 저장
+async function runAndSave(label, fn) {
+  snapshot();
+  const ok = await busy(async (p) => {
+    await fn(p);
+    p('로그에 반영하는 중…');
+    log.messages.forEach((m) => { if (m.kind === 'message') m.text = sanitizeHTML(m.text); });
+    await saveLog(log, label);
+    return true;
+  });
+  if (ok) { setDirty(false); drawAll(); }
+  return ok;
+}
+
+function panelImages(box) {
   const counts = collectImageRefs(log);
   const refs = [...counts.keys()];
-  const sec = $('#sec-images');
-  sec.innerHTML = `
-    <h2>이미지 <small>${refs.length}개</small></h2>
+  box.innerHTML = `
     <p class="hint">🔒 비공개 이미지는 이 보관함에서만 보이고 공유본에서는 빠져요.
-    공개 이미지를 비공개로 바꾸면 이 로그와 공유본에서는 비공개 사본을 쓰지만, <b>이미 공개 저장소에 올라간 기록은 남아요.</b></p>
-    <ul class="image-list">
+    공개 이미지를 비공개로 바꿔도 <b>이미 공개 저장소에 올라간 기록은 남아요.</b></p>
+    <ul class="image-list compact">
       ${refs.map((ref, i) => {
         const kind = refKind(ref);
         const bad = kind === 'external' || kind === 'embedded';
@@ -293,7 +892,7 @@ function drawImages() {
           <img ${thumb(ref)} alt="" loading="lazy">
           <div class="image-info">
             <div><span class="badge kind-${kind}">${KIND_LABEL[kind]}</span> <span class="meta">${counts.get(ref)}번 사용</span></div>
-            <div class="meta ellipsis">${esc(ref.startsWith(EMBED_PREFIX) ? '파일 안에 든 아이콘' : ref)}</div>
+            <div class="meta ellipsis" title="${esc(ref)}">${esc(ref.startsWith(EMBED_PREFIX) ? '파일 안에 든 아이콘' : ref)}</div>
             <div class="row">
               ${kind === 'public' ? '<button class="btn small" data-act="to-private">🔒 비공개로</button>' : ''}
               ${kind === 'private' ? '<button class="btn small" data-act="to-public">공개로</button>' : ''}
@@ -304,18 +903,24 @@ function drawImages() {
               </select>
               <label class="btn small">${bad ? '파일로 채우기' : '파일로 교체'}<input type="file" accept="image/*" data-act="file" hidden></label>
             </div>
+            <div class="row"><input type="text" data-act="url-input" placeholder="다른 이미지 주소로 바꾸기"><button class="btn small" data-act="url">적용</button></div>
           </div>
         </li>`;
-      }).join('')}
+      }).join('') || '<li class="hint">이미지가 없어요.</li>'}
     </ul>`;
-  resolvePrivateImages(sec);
 
-  sec.onclick = async (e) => {
+  box.onclick = async (e) => {
     const act = e.target.dataset.act;
-    if (!['to-private', 'to-public', 'retry'].includes(act)) return;
-    const ref = refs[Number(e.target.closest('li').dataset.i)];
+    const li = e.target.closest('li[data-i]');
+    if (!li || !['to-private', 'to-public', 'retry', 'url'].includes(act)) return;
+    const ref = refs[Number(li.dataset.i)];
+    if (act === 'url') {
+      const url = li.querySelector('[data-act=url-input]').value.trim();
+      if (!url) return;
+      change(() => replaceWithUrl(log, ref, url), { all: true });
+    }
     if (act === 'to-private') {
-      if (!confirm('이 이미지를 비공개 사본으로 바꿀까요?\n이 로그와 공유본에서는 더 이상 공개 이미지를 쓰지 않지만, 이미 공개 저장소에 올라간 기록은 남아요.')) return;
+      if (!confirm('이 이미지를 비공개 사본으로 바꿀까요?\n이미 공개 저장소에 올라간 기록은 남아요.')) return;
       await runAndSave('이미지 비공개 전환', (p) => { p('비공개로 옮기는 중…'); return changePrivacy(log, ref, 'private'); });
     }
     if (act === 'to-public') {
@@ -328,14 +933,11 @@ function drawImages() {
       if (!got) toast('이번에도 가져오지 못했어요. 이미지를 직접 저장해서 "파일로 채우기"를 써 주세요.', true);
     }
   };
-  sec.onchange = async (e) => {
-    const li = e.target.closest('li');
+  box.onchange = async (e) => {
+    const li = e.target.closest('li[data-i]');
     if (!li) return;
     const ref = refs[Number(li.dataset.i)];
-    if (e.target.dataset.act === 'privacy') {
-      log.imagePrivacy[ref] = e.target.value;
-      return;
-    }
+    if (e.target.dataset.act === 'privacy') { log.imagePrivacy[ref] = e.target.value; return; }
     if (e.target.dataset.act === 'file' && e.target.files[0]) {
       const privacy = li.querySelector('[data-act="privacy"]').value;
       await runAndSave('이미지 교체', (p) => { p('이미지 올리는 중…'); return replaceWithFile(log, ref, e.target.files[0], privacy); });
@@ -343,24 +945,67 @@ function drawImages() {
   };
 }
 
-// ---------------- 메시지 ----------------
-function drawMessages() {
-  stop();
-  const tab = $('#m-tab').value;
-  const onlyHidden = $('#m-hidden').checked;
-  const items = log.messages.filter((m) => (!tab || m.tab === tab) && (!onlyHidden || m.hidden));
-  const theme = messageTheme(log, getTheme());
-  $('#sec-messages').dataset.theme = theme;
-  stop = renderList($('#messages'), items, (m) => renderMessage(log, m, { edit: true, theme }), { chunk: CONFIG.RENDER_CHUNK });
+// ================= 공유 · 원본 =================
+function panelShare(box) {
+  const url = log.share ? shareUrl(log.share) : '';
+  box.innerHTML = `
+    <h4>공유 ${log.share ? '<span class="badge share">공유 중</span>' : ''}</h4>
+    ${log.share ? `
+      <p class="hint">링크를 가진 사람만 볼 수 있어요. 숨긴 메시지·꺼 둔 탭·🔒 비공개 이미지는 빠져요.
+      편집 후에는 <b>공유본 갱신</b>을 눌러야 반영돼요. (반영까지 1~2분)</p>
+      <div class="row"><input type="text" readonly value="${esc(url)}"><button class="btn small" id="sh-copy">복사</button></div>
+      <div class="meta">마지막 갱신: ${new Date(log.share.updatedAt).toLocaleString('ko-KR')}</div>
+      <div class="row"><button class="btn small primary" id="sh-update">공유본 갱신</button><button class="btn small danger" id="sh-stop">공유 해제</button></div>` : `
+      <p class="hint">공유하면 링크를 받은 사람이 토큰 없이 읽을 수 있어요. 공유본은 암호화되어 있어 링크 없이는 열 수 없어요.</p>
+      <button class="btn small primary" id="sh-start">공유 링크 만들기</button>`}
+
+    <h4>원본</h4>
+    <div class="row">
+      <button class="btn small" id="o-view">원본 보기</button>
+      <button class="btn small" id="o-dl">원본 다운로드</button>
+    </div>
+    <button class="btn small warn" id="o-revert">원본으로 되돌리기</button>
+    <p class="hint">편집 내용을 모두 버리고 원본에서 다시 만들어요. 이미지 보관 상태와 공개 여부는 유지돼요.</p>
+    <h4>삭제</h4>
+    <button class="btn small danger" id="o-del">이 로그 삭제</button>`;
+  box.querySelector('#sh-copy')?.addEventListener('click', () => copyText(url));
+  box.querySelector('#sh-start')?.addEventListener('click', doShare);
+  box.querySelector('#sh-update')?.addEventListener('click', doShare);
+  box.querySelector('#sh-stop')?.addEventListener('click', async () => {
+    if (!confirm('공유를 해제할까요? 지금 링크로는 더 이상 열리지 않아요.')) return;
+    await runAndSave('공유 해제', async (p) => { p('공유 해제 중…'); await unpublishShare(log); });
+  });
+  box.querySelector('#o-view').onclick = showOriginal;
+  box.querySelector('#o-dl').onclick = downloadOriginal;
+  box.querySelector('#o-revert').onclick = revert;
+  box.querySelector('#o-del').onclick = remove;
 }
 
-// ---------------- 원본 ----------------
+async function doShare() {
+  if (dirty && !confirm('저장하지 않은 편집 내용도 함께 저장하고 공유할까요?')) return;
+  const ok = await runAndSave('공유본 갱신', async (p) => { p('공유본 만드는 중…'); await publishShare(log); });
+  if (ok) toast('공유본을 올렸어요. 1~2분 뒤 링크가 열려요.');
+}
+
+async function save() {
+  const ok = await busy(async (p) => {
+    p('저장하는 중…');
+    log.messages.forEach((m) => { if (m.kind === 'message') m.text = sanitizeHTML(m.text); });
+    await saveLog(log, '로그 편집');
+    return true;
+  });
+  if (ok) {
+    setDirty(false);
+    drawHeader();
+    toast(log.share ? '저장했어요. 공유본에도 반영하려면 "공유본 갱신"을 눌러 주세요.' : '저장했어요.');
+  }
+}
+
 let originalCache = null;
 async function getOriginal() {
   if (!originalCache) originalCache = await loadOriginal(log);
   return originalCache;
 }
-
 async function showOriginal() {
   const bytes = await busy(async (p) => { p('원본 불러오는 중…'); return getOriginal(); });
   if (!bytes) return;
@@ -369,10 +1014,8 @@ async function showOriginal() {
   const body = $('#orig-body');
   if (log.originalPath.endsWith('.json')) {
     let pretty = text;
-    try {
-      pretty = JSON.stringify(JSON.parse(text), (k, v) => (typeof v === 'string' && v.startsWith('data:') ? `${v.slice(0, 40)}… (이미지)` : v), 2);
-    } catch { /* 그대로 표시 */ }
-    body.innerHTML = `<pre class="orig-pre"></pre>`;
+    try { pretty = JSON.stringify(JSON.parse(text), (k, v) => (typeof v === 'string' && v.startsWith('data:') ? `${v.slice(0, 40)}… (이미지)` : v), 2); } catch { /* 그대로 */ }
+    body.innerHTML = '<pre class="orig-pre"></pre>';
     body.firstChild.textContent = pretty;
   } else {
     body.innerHTML = '<iframe sandbox="" title="원본 로그"></iframe>';
@@ -380,29 +1023,23 @@ async function showOriginal() {
   }
   $('#dlg-orig').showModal();
 }
-
 async function downloadOriginal() {
   const bytes = await busy(async (p) => { p('원본 불러오는 중…'); return getOriginal(); });
   if (bytes) downloadFile(log.originalName, bytes);
 }
 
-// 원본에서 다시 변환 (편집 내용은 버림, 이미 보관한 이미지와 공개 여부 선택은 그대로)
 async function revert() {
-  if (!confirm('편집한 내용을 모두 버리고 원본 파일에서 다시 만들까요?\n(이전 상태는 GitHub 기록에 남아 있어요. 이미지 보관 상태는 유지돼요.)')) return;
+  if (!confirm('편집한 내용을 모두 버리고 원본 파일에서 다시 만들까요?\n(이전 상태는 GitHub 기록에 남아 있고, 저장 전이라면 ↶ 실행 취소로도 되돌릴 수 있어요.)')) return;
   const ok = await runAndSave('원본으로 되돌리기', async (p) => {
     p('원본 불러오는 중…');
     const { log: fresh, embedded } = parseLogFile(await getOriginal(), log.originalName);
-    for (const k of ['id', 'title', 'campaign', 'originalName', 'originalPath', 'createdAt', 'imageMap', 'imagePrivacy', 'share']) {
+    for (const k of ['id', 'title', 'campaign', 'originalName', 'originalPath', 'createdAt', 'imageMap', 'imagePrivacy', 'share', 'design']) {
       if (log[k] !== undefined) fresh[k] = log[k];
     }
     await migrateImages(fresh, { embedded, defaultPrivacy: 'private', onProgress: p });
-    log = fresh;
+    log = normalizeLog(fresh);
   });
-  if (ok) {
-    $('#f-title').value = log.title;
-    $('#f-campaign').value = log.campaign || '';
-    toast(log.share ? '원본 상태로 되돌렸어요. 공유본에 반영하려면 "공유본 갱신"을 눌러 주세요.' : '원본 상태로 되돌렸어요.');
-  }
+  if (ok) toast(log.share ? '원본 상태로 되돌렸어요. 공유본에 반영하려면 "공유본 갱신"을 눌러 주세요.' : '원본 상태로 되돌렸어요.');
 }
 
 async function remove() {
@@ -415,3 +1052,4 @@ async function remove() {
   });
   if (ok) { dirty = false; location.href = 'index.html'; }
 }
+

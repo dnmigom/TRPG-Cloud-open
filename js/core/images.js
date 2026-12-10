@@ -52,6 +52,8 @@ export function collectImageRefs(log) {
   const add = (r) => { if (r) counts.set(r, (counts.get(r) || 0) + 1); };
   Object.values(log.speakers || {}).forEach((s) => add(s.avatar));
   for (const m of log.messages) {
+    if (m.kind === 'image') { add(m.src); continue; }
+    if (m.kind && m.kind !== 'message') continue;
     add(m.avatar);
     eachImageIn(m.text, (src, tag) => { if (tag === 'img') add(src); return undefined; });
   }
@@ -65,6 +67,8 @@ export function swapRefs(log, map) {
   const swap = (r) => (r && map[r]) || r;
   Object.values(log.speakers || {}).forEach((s) => { if (s.avatar) s.avatar = swap(s.avatar); });
   for (const m of log.messages) {
+    if (m.kind === 'image') { m.src = swap(m.src); continue; }
+    if (m.kind && m.kind !== 'message') continue;
     if (m.avatar) m.avatar = swap(m.avatar);
     m.text = eachImageIn(m.text, (src, tag) => {
       if (!map[src]) return undefined;
@@ -196,6 +200,11 @@ function remap(log, oldRef, newRef, privacy) {
 export async function replaceWithFile(log, ref, file, privacy) {
   const res = await storeImages([{ key: ref, blob: file, privacy, name: file.name }]);
   remap(log, ref, res[ref], privacy);
+}
+
+// 다른 이미지 주소로 바꾸기
+export function replaceWithUrl(log, ref, url) {
+  remap(log, ref, url.trim(), log.imagePrivacy?.[ref] || 'public');
 }
 
 // 다시 가져오기 시도
