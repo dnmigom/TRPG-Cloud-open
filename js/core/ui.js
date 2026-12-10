@@ -7,7 +7,7 @@ import { MISSING_SRC } from './private-images.js';
 export const $ = (sel, root = document) => root.querySelector(sel);
 
 // 사이트 버전: 고친 파일이 제대로 올라갔는지 확인할 때 (머리글 오른쪽 끝에 보여요)
-export const APP_VERSION = '2026.12.10-h';
+export const APP_VERSION = '2026.12.11-c';
 const THEME_KEY = 'trpg-log:theme';
 
 export function getTheme() {
@@ -22,7 +22,7 @@ function setTheme(t) {
 // minimal: 공유 링크로 연 사람에게는 메뉴를 숨긴다.
 export function setupPage(active, { minimal = false } = {}) {
   document.documentElement.dataset.theme = getTheme();
-  const links = [['index.html', '목록', 'list'], ['upload.html', '로그 올리기', 'upload'], ['images.html', '이미지 올리기', 'images']];
+  const links = [['index.html', '목록', 'list'], ['images.html', '이미지', 'images']];
   const header = document.createElement('header');
   header.className = 'site-header';
   header.innerHTML = `
@@ -119,3 +119,30 @@ export function downloadFile(name, content, type = 'application/octet-stream') {
 }
 
 export const params = new URLSearchParams(location.search);
+
+// 지금 화면 위에 큰 창을 띄운다 (로그 올리기·이미지 올리기). Esc나 ✕로 닫는다.
+export function openSheet(title, { onClose } = {}) {
+  document.querySelector('.sheet-overlay')?.remove();
+  const ov = document.createElement('div');
+  ov.className = 'sheet-overlay';
+  ov.innerHTML = `
+    <div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+      <div class="sheet-head"><h2>${esc(title)}</h2><button type="button" class="btn ghost sheet-close" title="닫기 (Esc)">✕</button></div>
+      <div class="sheet-body"></div>
+    </div>`;
+  document.body.appendChild(ov);
+  document.documentElement.classList.add('sheet-open');
+  const close = () => {
+    ov.remove();
+    document.documentElement.classList.remove('sheet-open');
+    document.removeEventListener('keydown', key);
+    onClose?.();
+  };
+  const key = (e) => {
+    if (e.key !== 'Escape' || document.querySelector('.cp-pop, .lt-pop') || !$('#busy').hidden) return;
+    close();
+  };
+  document.addEventListener('keydown', key);
+  ov.querySelector('.sheet-close').addEventListener('click', close);
+  return { body: ov.querySelector('.sheet-body'), close };
+}

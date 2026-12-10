@@ -11,6 +11,7 @@
 // log.tabSettings[탭]    { label, type, color, textColor, bold, italic, visible }
 // log.tabOptions         { showNameOn, 탭 종류별 showName, mergeSpeaker, mergeTab }
 // log.design             보기 설정
+// log.readerFilters      { tabs: [...], people: [...] }  읽기 화면에 필터 버튼으로 보여 줄 탭·인물 (편집기에서 고름)
 
 export const TAB_TYPES = { main: '메인', chat: '잡담', info: '정보', secret: '비밀' };
 
@@ -104,6 +105,7 @@ export function normalizeLog(log) {
   log.imagePrivacy ||= {};
   log.failedImages ||= [];
   for (const f of INFO_FIELDS) log[f] ??= '';
+  log.readerFilters = { tabs: [...(log.readerFilters?.tabs || [])], people: [...(log.readerFilters?.people || [])] };
   return log;
 }
 

@@ -119,6 +119,7 @@ export function decorate(log, items) {
     d.tabBreak = prev.tab !== m.tab;   // 탭이 바뀌는 곳에는 항상 구분선
     const ts = tabSetting(log, m.tab);
     const sameTab = prev.tab === m.tab;
+    if (m.type === 'system' || prev.type === 'system') return d;
     if (roll20) {
       d.cont = !!log.design.mergeConsecutive && sameTab && prev.name === m.name && !!m.name
         && !['desc', 'emote'].includes(m.type) && !['desc', 'emote'].includes(prev.type);
@@ -135,6 +136,29 @@ export function decorate(log, items) {
 export const colorOf = (log, m) => log.speakers?.[m.name]?.color || m.color || '';
 export const avatarOf = (log, m) => log.speakers?.[m.name]?.avatar || m.avatar || '';
 
+// 이름 → 이름 색 (캐릭터 설정 > 그 캐릭터의 첫 메시지 색)
+const nameColorCache = new WeakMap();
+function nameColor(log, name) {
+  if (log.speakers?.[name]?.color) return log.speakers[name].color;
+  let map = nameColorCache.get(log.messages);
+  if (!map) {
+    map = {};
+    for (const m of log.messages) if (m.kind === 'message' && m.name && m.color && !map[m.name]) map[m.name] = m.color;
+    nameColorCache.set(log.messages, map);
+  }
+  return map[name] || '';
+}
+
+// 코코포리아 system 로그: 인물처럼 보이지 않고 한 줄 카드로.
+// "[ 캐릭터 ] 침식 : 82 → 89" 의 [ 캐릭터 ] 부분은 그 캐릭터의 이름 색으로.
+function systemHtml(log, m, theme) {
+  const text = displayText(m.text).replace(/^\[\s*([^\]<]+?)\s*\]/, (all, name) => {
+    const c = nameColor(log, name.replace(/&amp;/g, '&'));
+    return `<span class="sys-name">[ <b${c ? ` style="color:${readableColor(c, theme)}"` : ''}>${name}</b> ]</span>`;
+  });
+  return `<article class="msg type-system sys${isOff(log, m) ? ' is-hidden' : ''}"><div class="sys-card">${text}${m.roll ? ` <span class="sys-roll">${esc(m.roll.result)}</span>` : ''}</div></article>`;
+}
+
 function timeText(m) {
   if (m.timestamp) {
     return new Date(m.timestamp).toLocaleString('ko-KR', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
@@ -142,15 +166,16 @@ function timeText(m) {
   return m.time || '';
 }
 
-function rollHtml(roll) {
+function rollHtml(roll, color) {
   if (!roll) return '';
   const cls = roll.critical ? 'crit' : roll.fumble ? 'fumble' : roll.success ? 'success' : roll.failure ? 'failure' : '';
-  return `<div class="roll ${cls}">${roll.secret ? '<span class="roll-secret">비밀</span>' : ''}`
+  return `<div class="roll ${cls}"${color ? ` style="border-left-color:${color}"` : ''}>${roll.secret ? '<span class="roll-secret">비밀</span>' : ''}`
     + `<span class="roll-result">${esc(roll.result).replace(/\n/g, '<br>')}</span></div>`;
 }
 
 function messageHtml(log, d, { theme, embedded }) {
   const { m } = d;
+  if (m.type === 'system') return systemHtml(log, m, theme);
   const ts = tabSetting(log, m.tab);
   const narr = narratorOf(log, m);
   const desc = m.type === 'desc';
@@ -177,7 +202,7 @@ function messageHtml(log, d, { theme, embedded }) {
           <span class="msg-name" style="color:${readableColor(colorOf(log, m), theme)}">${esc(m.name)}</span>
           ${tabLabel}${chat ? '' : `<span class="msg-time">${esc(timeText(m))}</span>`}</div>` : ''}
         <div class="msg-text"${textStyle ? ` style="${textStyle}"` : ''}>${displayText(m.text, embedded)}</div>
-        ${rollHtml(m.roll)}
+        ${rollHtml(m.roll, readableColor(colorOf(log, m), theme))}
       </div>
     </article>`;
 }

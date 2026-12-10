@@ -43,8 +43,11 @@ async function init() {
     return;
   }
   blocks = visibleBlocks(log);
-  allTabs = log.tabs.filter((t) => tabSetting(log, t).visible && blocks.some((m) => m.kind === 'message' && m.tab === t));
-  allNames = [...new Set(blocks.filter((m) => m.kind === 'message').map((m) => m.name).filter(Boolean))];
+  // 편집기의 [기본] → "읽기 화면 필터"에서 고른 탭·인물만 필터 버튼으로 보여 준다.
+  const presentTabs = new Set(blocks.filter((m) => m.kind === 'message').map((m) => m.tab));
+  const presentNames = new Set(blocks.filter((m) => m.kind === 'message').map((m) => m.name).filter(Boolean));
+  allTabs = log.readerFilters.tabs.filter((t) => presentTabs.has(t) && tabSetting(log, t).visible);
+  allNames = log.readerFilters.people.filter((n) => presentNames.has(n));
   allTabs.forEach((t) => picked.tab.add(t));
   allNames.forEach((n) => picked.who.add(n));
   document.title = `${log.title} · ${CONFIG.SITE_TITLE}`;
@@ -68,9 +71,9 @@ function layout() {
         ${info ? `<div class="info-line">${info}</div>` : ''}
       </div>
       <div class="filters-box">
-        ${allTabs.length > 1 ? `<div class="filter-row"><span class="filter-label">탭</span>
+        ${allTabs.length ? `<div class="filter-row"><span class="filter-label">탭</span>
           <button class="btn small ghost" data-all="tab">전체</button>${checks('tab', allTabs, (t) => tabSetting(log, t).label)}</div>` : ''}
-        ${allNames.length > 1 ? `<div class="filter-row"><span class="filter-label">인물</span>
+        ${allNames.length ? `<div class="filter-row"><span class="filter-label">인물</span>
           <button class="btn small ghost" data-all="who">전체</button>${checks('who', allNames, (n) => n)}</div>` : ''}
         <div class="filter-row">
           <span class="filter-label">글씨</span>
@@ -128,8 +131,9 @@ function draw() {
   const filtering = picked.tab.size < allTabs.length || picked.who.size < allNames.length;
   const items = blocks.filter((m) => {
     if (m.kind !== 'message') return !filtering || m.kind === 'section';
-    if (allTabs.length > 1 && !picked.tab.has(m.tab)) return false;
-    if (m.name && allNames.length > 1 && !picked.who.has(m.name)) return false;
+    // 필터 버튼이 있는 탭·인물만 거른다. 버튼이 없는 탭·인물의 대사는 항상 보인다.
+    if (allTabs.includes(m.tab) && !picked.tab.has(m.tab)) return false;
+    if (m.name && allNames.includes(m.name) && !picked.who.has(m.name)) return false;
     return true;
   });
   const box = $('#messages');

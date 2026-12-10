@@ -120,8 +120,8 @@ export async function listFiles(repo, prefix = '') {
   const ref = await (await api(`${base(repo)}/git/ref/heads/${CONFIG.BRANCH}`)).json();
   const commitSha = ref.object.sha;
   const tree = await (await api(`${base(repo)}/git/trees/${commitSha}?recursive=1`)).json();
-  const paths = (tree.tree || []).filter((e) => e.type === 'blob' && e.path.startsWith(prefix)).map((e) => e.path);
-  return { commitSha, paths };
+  const entries = (tree.tree || []).filter((e) => e.type === 'blob' && e.path.startsWith(prefix)).map((e) => ({ path: e.path, size: e.size || 0 }));
+  return { commitSha, paths: entries.map((e) => e.path), entries };
 }
 
 // ---------- 공개 이미지 주소 ----------

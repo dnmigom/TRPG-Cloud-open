@@ -4,7 +4,7 @@
 import { CONFIG } from '../../config.js';
 import { getToken, listFiles, cdnUrl, REPO } from '../core/github.js';
 import {
-  loadLog, saveLog, deleteLog, loadOriginal, loadSettings, saveSettings, designGroup, loadCharacters, saveCharacters,
+  loadLog, saveLog, deleteLog, loadOriginal, loadSettings, saveSettings, designGroup, loadCharacters, saveCharacters, loadIndex,
 } from '../core/store.js';
 import { parseLogFile, decodeBytes } from '../parsers/detect.js';
 import { sanitizeHTML, esc } from '../parsers/common.js';
@@ -23,6 +23,8 @@ import {
 import { $, setupPage, toast, busy, copyText, downloadFile, getTheme, params } from '../core/ui.js';
 import { applyStoredCharacters, entryOf, originalKey } from '../core/characters.js';
 import { countInHtml, replaceInHtml, countInText, replaceInText, highlight } from '../core/replace.js';
+import { pickColor, colorButtonHtml } from '../core/colorpicker.js';
+import { campaignFieldHtml, bindCampaignField } from '../core/campaign.js';
 
 setupPage('edit');
 const app = $('#app');
@@ -52,6 +54,7 @@ async function init() {
   mode = log.source.startsWith('roll20') ? 'roll20' : 'ccfolia';
   if (location.hash === '#images') panel = 'chars';
   try { charStore = (await loadCharacters()) || {}; } catch { charStore = {}; }
+  try { campaigns = (await loadIndex()).map((e) => e.campaign).filter(Boolean); } catch { campaigns = []; }
   layout();
   // 캐릭터 보관함에 있는 같은 이름 캐릭터의 색·스탠딩을 자동 적용 (실행 취소 가능)
   const before = JSON.stringify(log);
@@ -699,7 +702,8 @@ function panelBasic(box) {
       <div class="form">
         <label>제목 <input type="text" id="p-title" value="${esc(log.title)}"></label>
         <label>한글 제목 <small>(선택 · 제목이 영어·한자일 때 작게 함께 보여요)</small><input type="text" id="p-subtitle" value="${esc(log.subtitle)}" placeholder="비워 두면 표시하지 않아요"></label>
-        <label>분류 <input type="text" id="p-campaign" value="${esc(log.campaign || '')}" placeholder="캠페인·시나리오 이름 등"></label>
+        <label>분류</label>
+        <div id="p-campaign-wrap">${campaignFieldHtml(log.campaign || '', [...campaigns, log.campaign])}</div>
         <label>상태
           <select id="p-status"><option value="">표시 안 함</option>
             ${Object.entries(STATUSES).map(([k, l]) => `<option value="${k}"${log.status === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
@@ -729,6 +733,18 @@ function panelBasic(box) {
     </section>
 
     <section class="panel-sec">
+      <h4>📖 읽기 화면 필터 <small>체크한 탭·인물만 읽기 화면에 필터 버튼으로 나와요. 아무것도 체크하지 않으면 필터 줄이 보이지 않아요.</small></h4>
+      <div class="rf-group" data-rf="tabs">
+        <div class="row between"><b class="meta">탭</b><span><button class="btn small ghost" data-rf-all="tabs">모두</button><button class="btn small ghost" data-rf-none="tabs">해제</button></span></div>
+        <div class="rf-list">${log.tabs.map((t) => `<label class="chip-check"><input type="checkbox" value="${esc(t)}"${log.readerFilters.tabs.includes(t) ? ' checked' : ''}><span>${esc(tabSetting(log, t).label)}</span></label>`).join('')}</div>
+      </div>
+      <div class="rf-group" data-rf="people">
+        <div class="row between"><b class="meta">인물</b><span><button class="btn small ghost" data-rf-all="people">모두</button><button class="btn small ghost" data-rf-none="people">해제</button></span></div>
+        <div class="rf-list">${speakerNames().map((n) => `<label class="chip-check"><input type="checkbox" value="${esc(n)}"${log.readerFilters.people.includes(n) ? ' checked' : ''}><span>${esc(n)}</span></label>`).join('')}</div>
+      </div>
+    </section>
+
+    <section class="panel-sec">
       <h4>💾 새 로그 기본값</h4>
       <p class="hint">지금 로그의 <b>탭</b> 메뉴 설정(탭 이름 표시·통합·탭별 종류·색·서식)과 <b>디자인</b> 메뉴 설정을,
       앞으로 올리는 ${mode === 'roll20' ? 'Roll20' : '코코포리아'} 로그에 처음부터 적용해요. 탭별 설정은 이름이 같은 탭에 적용돼요.</p>
@@ -753,7 +769,8 @@ function panelBasic(box) {
     el.addEventListener('input', () => { log[field] = el.value.trim(); refreshPreview(); setDirty(); });
     el.addEventListener('change', () => { snapshot(); log[field] = el.value.trim(); setDirty(); drawHeader(); refreshPreview(); });
   };
-  bind('#p-subtitle', 'subtitle'); bind('#p-campaign', 'campaign'); bind('#p-status', 'status');
+  bind('#p-subtitle', 'subtitle'); bind('#p-status', 'status');
+  bindCampaignField(box.querySelector('#p-campaign-wrap'), (v) => { snapshot(); log.campaign = v; setDirty(); refreshPreview(); });
   bind('#p-gm', 'gm'); bind('#p-pl', 'pl'); bind('#p-start', 'startDate'); bind('#p-end', 'endDate');
   const t = box.querySelector('#p-title');
   t.addEventListener('input', () => { if (t.value.trim()) { log.title = t.value.trim(); refreshPreview(); setDirty(); } });
@@ -772,6 +789,27 @@ function panelBasic(box) {
     if (a === 'pick') { const r = await pickRepoImage({ fromLog: true }); if (r) setCover(r); }
     if (a === 'clear') setCover('');
   };
+  // 읽기 화면 필터: 체크한 순서가 아니라 로그에 나오는 순서로 저장
+  const rfOrder = { tabs: () => log.tabs, people: () => speakerNames() };
+  const rfSave = (k, set) => { log.readerFilters[k] = rfOrder[k]().filter((x) => set.has(x)); };
+  box.querySelectorAll('.rf-group').forEach((g) => {
+    const k = g.dataset.rf;
+    g.addEventListener('change', () => {
+      snapshot();
+      rfSave(k, new Set([...g.querySelectorAll('input:checked')].map((c) => c.value)));
+      setDirty();
+    });
+  });
+  box.addEventListener('click', (e) => {
+    const all = e.target.dataset.rfAll;
+    const none = e.target.dataset.rfNone;
+    const k = all || none;
+    if (!k) return;
+    snapshot();
+    box.querySelectorAll(`.rf-group[data-rf="${k}"] input`).forEach((c) => { c.checked = !!all; });
+    rfSave(k, new Set(all ? rfOrder[k]() : []));
+    setDirty();
+  });
   box.querySelector('#p-remember').onclick = async () => {
     const ok = await busy(async (p) => {
       p('새 로그 기본값으로 저장하는 중…');
@@ -791,6 +829,15 @@ function panelBasic(box) {
   box.querySelector('[data-k=confirm]')?.addEventListener('change', (e) => {
     try { localStorage.setItem(CONFIRM_KEY, e.target.checked ? 'on' : 'off'); } catch { /* 무시 */ }
   });
+}
+
+// 지금 로그에서 쓰고 있는 이름 색·탭 색 (색 고르기 창의 "사용 중인 색상")
+function usedColors() {
+  const out = [];
+  const defs = speakerDefaults();
+  for (const [n, d] of Object.entries(defs)) out.push(log.speakers[n]?.color || d.color);
+  for (const t of log.tabs) { const ts = tabSetting(log, t); out.push(ts.color, ts.textColor); }
+  return out.filter(Boolean);
 }
 
 // ---------- 탭 (코코포리아) ----------
@@ -817,8 +864,8 @@ function panelTabs(box) {
         </div>
         <div class="row">
           <div class="seg-btns">${Object.entries(TAB_TYPES).map(([k, l]) => `<button class="${s.type === k ? 'on' : ''}" data-type-set="${k}">${l}</button>`).join('')}</div>
-          <input type="color" data-f="color" value="${toHex(s.color || '#a593d6')}" title="탭 색 (탭 이름표·정보/비밀 상자)">
-          <label class="fmt color-fmt${s.textColor ? ' on' : ''}" title="글자색 (오른쪽 클릭: 원래대로)"><u>A</u><input type="color" data-f="textColor" value="${toHex(s.textColor || '#888888')}"></label>
+          ${colorButtonHtml(s.color || '#a593d6', 'data-fc="color" title="탭 색 (탭 이름표·정보/비밀 상자)"')}
+          <button type="button" class="fmt color-fmt${s.textColor ? ' on' : ''}" data-fc="textColor" title="글자색 (오른쪽 클릭: 원래대로)" style="--c:${toHex(s.textColor || '#888888')}"><u>A</u></button>
           <button class="fmt${s.bold ? ' on' : ''}" data-f="bold" title="굵게"><b>B</b></button>
           <button class="fmt${s.italic ? ' on' : ''}" data-f="italic" title="기울임"><i>I</i></button>
         </div>
@@ -832,7 +879,15 @@ function panelTabs(box) {
     e.preventDefault();
     change(() => setTab(Number(l.closest('.tab-row').dataset.i), { textColor: '' }), { all: true });
   }));
-  box.addEventListener('click', (e) => {
+  box.addEventListener('click', async (e) => {
+    const fc = e.target.closest('[data-fc]');
+    if (fc) {
+      const i = Number(fc.closest('.tab-row').dataset.i);
+      const cur = tabSetting(log, log.tabs[i])[fc.dataset.fc];
+      const c = await pickColor(fc, cur || (fc.dataset.fc === 'color' ? '#a593d6' : '#888888'), usedColors());
+      if (c) change(() => setTab(i, { [fc.dataset.fc]: c }), { all: true });
+      return;
+    }
     if (e.target.dataset.f !== 'visible' || !e.altKey) return;
     e.preventDefault();
     const row = e.target.closest('.tab-row');
@@ -860,6 +915,7 @@ function panelTabs(box) {
 // ---------- 캐릭터 (발언자 · 스탠딩 · 이미지) ----------
 let charStore = {};        // 캐릭터 보관함 (열 때 불러옴)
 let storeDirty = false;    // 보관함에 저장할 변경이 있음
+let campaigns = [];        // 다른 로그에서 쓴 분류들
 function speakerDefaults() {
   const map = {};
   for (const m of log.messages) {
@@ -1072,7 +1128,7 @@ function panelChars(box) {
           <span class="meta">${df.count}개</span>
         </div>
         <div class="row">
-          <input type="color" value="${toHex(sp.color || df.color)}" data-sp="color" title="이름 색">
+          ${colorButtonHtml(sp.color || df.color, 'data-sp="color-btn" title="이름 색"')}
           <input type="text" value="${esc(sp.avatar || '')}" placeholder="공통 스탠딩 주소 (비우면 대사별)" title="모든 대사에 같은 스탠딩을 쓸 때만 넣어요" data-sp="avatar">
           <label class="btn small" title="모든 대사에 같은 스탠딩: 파일 올리기">파일<input type="file" accept="image/*" data-sp="file" hidden></label>
           <button class="btn small" data-sp="pick-all" title="저장소에서 고르기">저장소에서</button>
@@ -1137,9 +1193,15 @@ function panelChars(box) {
   }, true);
   list.addEventListener('click', async (e) => {
     const row = e.target.closest('.speaker');
-    const k = e.target.dataset.sp;
+    const k = e.target.closest('[data-sp]')?.dataset.sp;
     if (!row || !k) return;
     const name = row.dataset.name;
+    if (k === 'color-btn') {
+      const btn = e.target.closest('.color-btn');
+      const c = await pickColor(btn, log.speakers[name]?.color || defs[name]?.color, usedColors());
+      if (c) change(() => { spOf(name).color = c; recordColor(name, c); }, { all: true });
+      return;
+    }
     if (k === 'visible' && e.altKey) {
       e.preventDefault();
       change(() => soloToggle(names, (x) => log.speakers[x]?.visible !== false, (x, on) => { spOf(x).visible = on; }, name), { all: true });

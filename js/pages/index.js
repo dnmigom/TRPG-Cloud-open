@@ -5,7 +5,9 @@ import { loadIndex } from '../core/store.js';
 import { STATUSES } from '../core/model.js';
 import { esc, statusBadge, dateRange, imgSrcAttrs } from '../core/render.js';
 import { resolvePrivateImages } from '../core/private-images.js';
-import { $, setupPage } from '../core/ui.js';
+import { $, setupPage, openSheet, params } from '../core/ui.js';
+import { createListTools } from '../core/listtools.js';
+import { mountUpload } from './upload-view.js';
 
 setupPage('list');
 document.title = CONFIG.SITE_TITLE;
@@ -26,24 +28,31 @@ if (!getToken()) {
   app.innerHTML = `
     <section class="card list-head">
       <div class="row between">
-        <h2>보관한 로그</h2>
-        <div class="row">
-          <div class="seg-btns" id="view">
-            <button data-v="poster">🖼 포스터형</button><button data-v="ticket">🎫 티켓형</button>
-          </div>
-          <a class="btn primary" href="upload.html">+ 로그 올리기</a>
-        </div>
+        <h2>보관한 로그 <small class="meta" id="count"></small></h2>
+        <button class="btn primary" id="btn-upload">+ 로그 올리기</button>
       </div>
-      <div class="row filters">
-        <input type="search" id="q" placeholder="제목·GM·PL 검색">
-        <select id="campaign"><option value="">모든 분류</option></select>
-        <select id="status"><option value="">모든 상태</option>
-          ${Object.entries(STATUSES).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select>
-      </div>
+      <div id="tools"></div>
     </section>
     <div id="cards" class="cards"><p class="hint">불러오는 중…</p></div>`;
+  $('#btn-upload').addEventListener('click', openUpload);
+  if (params.get('upload')) openUpload();
   load();
 }
+
+function openUpload() {
+  const { body } = openSheet('로그 올리기', {
+    onClose: () => { if (params.get('upload')) history.replaceState(null, '', 'index.html'); },
+  });
+  mountUpload(body);
+}
+
+const STATUS_COLOR = { planned: 5, ongoing: 4, ended: 6, replay: 2, dropped: 0 };
+const splitNames = (s) => (s || '').split(/[,、·/]/).map((x) => x.trim()).filter(Boolean);
+const byEnd = (dir) => (x, y) => {
+  // 엔딩 날짜가 없는 로그는 맨 뒤에 (그중에서는 시작 날짜 순)
+  if (!x.endDate !== !y.endDate) return x.endDate ? -1 : 1;
+  return (x.endDate || x.startDate || '').localeCompare(y.endDate || y.startDate || '') * dir;
+};
 
 function posterCard(e) {
   const href = `read.html?id=${encodeURIComponent(e.id)}`;
@@ -110,21 +119,44 @@ async function load() {
     $('#cards').innerHTML = `<p class="hint">목록을 불러오지 못했어요: ${esc(e.message)}</p>`;
     return;
   }
-  const campaigns = [...new Set(list.map((e) => e.campaign).filter(Boolean))].sort();
-  $('#campaign').innerHTML += campaigns.map((c) => `<option>${esc(c)}</option>`).join('');
+  const tools = createListTools($('#tools'), {
+    key: 'list',
+    searchPlaceholder: '제목·GM·PL 검색',
+    extra: `<div class="seg-btns" id="view"><button data-v="poster">🖼 포스터형</button><button data-v="ticket">🎫 티켓형</button></div>`,
+    search: (e) => [e.title, e.subtitle, e.campaign, e.gm, e.pl].join(' '),
+    fields: [
+      { key: 'campaign', label: '분류', icon: '📁', values: (e) => [e.campaign] },
+      { key: 'status', label: '상태', icon: '◌', values: (e) => [e.status], name: (v) => STATUSES[v] || v, color: (v) => STATUS_COLOR[v] ?? 0, order: Object.keys(STATUSES) },
+      { key: 'gm', label: 'GM', icon: '🎲', values: (e) => splitNames(e.gm) },
+      { key: 'pl', label: 'PL', icon: '👥', values: (e) => splitNames(e.pl) },
+      { key: 'year', label: '연도', icon: '📅', values: (e) => [(e.endDate || e.startDate || '').slice(0, 4)], name: (v) => `${v}년` },
+      { key: 'source', label: '출처', icon: '🗂', values: (e) => [e.sourceLabel] },
+      { key: 'shared', label: '공유', icon: '🔗', values: (e) => [e.shared ? 'y' : 'n'], name: (v) => (v === 'y' ? '공유 중' : '공유 안 함'), color: (v) => (v === 'y' ? 5 : 0), order: ['y', 'n'] },
+    ],
+    sorts: [
+      { value: 'added', label: '올린 순서 (최근 먼저)', fn: (x, y) => (y.createdAt || '').localeCompare(x.createdAt || '') },
+      { value: 'end-desc', label: '엔딩 날짜 ↓ 최근 먼저', fn: byEnd(-1) },
+      { value: 'end-asc', label: '엔딩 날짜 ↑ 오래된 먼저', fn: byEnd(1) },
+      { value: 'title', label: '제목 가나다순', fn: (x, y) => (x.title || '').localeCompare(y.title || '', 'ko', { numeric: true }) },
+      { value: 'updated', label: '최근 고친 순', fn: (x, y) => (y.updatedAt || '').localeCompare(x.updatedAt || '') },
+    ],
+    layout: { max: 8 },
+    onChange: () => draw(),
+  });
+  tools.setItems(list);
 
-  const draw = () => {
+  function draw() {
     app.querySelectorAll('#view button').forEach((b) => b.classList.toggle('on', b.dataset.v === view));
-    const q = $('#q').value.trim().toLowerCase();
-    const c = $('#campaign').value;
-    const st = $('#status').value;
-    const shown = list.filter((e) => (!c || e.campaign === c) && (!st || e.status === st)
-      && (!q || [e.title, e.subtitle, e.gm, e.pl].some((x) => (x || '').toLowerCase().includes(q))));
+    tools.setLayoutKey(view);
+    const shown = tools.apply();
+    $('#count').textContent = shown.length === list.length ? `${list.length}개` : `${shown.length} / ${list.length}개`;
     const box = $('#cards');
     box.className = `cards view-${view}`;
-    box.innerHTML = shown.length ? shown.map(view === 'ticket' ? ticketCard : posterCard).join('') : '<p class="hint">조건에 맞는 로그가 없어요.</p>';
+    tools.applyLayout(box);
+    box.innerHTML = shown.length ? shown.map(view === 'ticket' ? ticketCard : posterCard).join('')
+      : `<p class="hint">${list.length ? '조건에 맞는 로그가 없어요.' : '아직 보관한 로그가 없어요. <b>+ 로그 올리기</b>로 시작해 보세요.'}</p>`;
     resolvePrivateImages(box);
-  };
+  }
   $('#view').addEventListener('click', (e) => {
     const v = e.target.closest('[data-v]')?.dataset.v;
     if (!v) return;
@@ -132,6 +164,5 @@ async function load() {
     try { localStorage.setItem(VIEW_KEY, v); } catch { /* 무시 */ }
     draw();
   });
-  ['#q', '#campaign', '#status'].forEach((s) => $(s).addEventListener(s === '#q' ? 'input' : 'change', draw));
   draw();
 }
