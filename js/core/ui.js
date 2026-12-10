@@ -7,7 +7,7 @@ import { MISSING_SRC } from './private-images.js';
 export const $ = (sel, root = document) => root.querySelector(sel);
 
 // 사이트 버전: 고친 파일이 제대로 올라갔는지 확인할 때 (머리글 오른쪽 끝에 보여요)
-export const APP_VERSION = '2026.12.10-g';
+export const APP_VERSION = '2026.12.10-h';
 const THEME_KEY = 'trpg-log:theme';
 
 export function getTheme() {

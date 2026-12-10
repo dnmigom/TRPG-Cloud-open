@@ -515,3 +515,14 @@ code { background: var(--roll-bg); padding: 0 4px; border-radius: 4px; }
 .image-list.compact .row { gap: 4px; }
 .image-list.compact select { width: auto !important; flex: none; }
 .speaker { flex-direction: column; align-items: stretch; }
+
+/* 티켓형 날짜: 날짜 사이 물결 */
+.ticket-date .tilde { font-size: 16px; font-weight: 700; color: var(--accent); line-height: 1.2; }
+
+/* 찾아 바꾸기 */
+.fr-box { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; flex: 1 1 100%; min-width: 0; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.fr-box input[type="text"] { flex: 1 1 110px; min-width: 90px; }
+.fr-arrow { color: var(--muted); }
+.fr-count { min-width: 40px; text-align: center; }
+mark.fr-hit { background: #ffe06688; color: inherit; border-radius: 2px; padding: 0 1px; }
+mark.fr-hit.cur { background: #ff9f1c; color: #000; box-shadow: 0 0 0 2px #ff9f1c; }

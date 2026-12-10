@@ -9,7 +9,7 @@ import {
 import { parseLogFile, decodeBytes } from '../parsers/detect.js';
 import { sanitizeHTML, esc } from '../parsers/common.js';
 import {
-  normalizeLog, nextId, indexOfId, tabSetting, TAB_TYPES, FONTS, plainText, isRoll20Hidden, newNarrator, renameSpeaker, STATUSES,
+  normalizeLog, nextId, indexOfId, tabSetting, TAB_TYPES, FONTS, plainText, isRoll20Hidden, newNarrator, renameSpeaker, STATUSES, speakerVisible,
 } from '../core/model.js';
 import {
   collectImageRefs, refKind, migrateImages, replaceWithFile, replaceWithUrl, retryImage, changePrivacy,
@@ -22,6 +22,7 @@ import {
 } from '../core/render.js';
 import { $, setupPage, toast, busy, copyText, downloadFile, getTheme, params } from '../core/ui.js';
 import { applyStoredCharacters, entryOf, originalKey } from '../core/characters.js';
+import { countInHtml, replaceInHtml, countInText, replaceInText, highlight } from '../core/replace.js';
 
 setupPage('edit');
 const app = $('#app');
@@ -35,7 +36,7 @@ let panel = 'basic';
 let dirty = false;
 let list = null;
 let selected = null;           // 블록 선택 모드일 때 Set
-const filters = { q: '', tab: '', who: '', hiddenOnly: false };
+const filters = { tab: '', who: '', hiddenOnly: false };
 const history = { undo: [], redo: [] };
 
 init();
@@ -126,10 +127,20 @@ function layout() {
       <div class="ed-resizer" title="끌어서 왼쪽 메뉴 너비 조절 (두 번 누르면 원래대로)"></div>
       <section class="ed-main">
         <div class="card ed-toolbar">
-          <input type="search" id="f-q" placeholder="🔍 대사·이름 검색">
+          <div class="fr-box" title="대사·주사위 결과·섹션 제목 속 글자를 찾아 바꿔요 (찾기만 할 때는 Ctrl+F)">
+            <b class="meta">찾아 바꾸기</b>
+            <input type="text" id="fr-find" placeholder="찾을 말">
+            <span class="fr-arrow">→</span>
+            <input type="text" id="fr-rep" placeholder="바꿀 말">
+            <button class="btn small" id="fr-prev" title="이전 찾기">◀</button>
+            <button class="btn small" id="fr-next" title="다음 찾기">▶</button>
+            <span class="meta fr-count" id="fr-count"></span>
+            <button class="btn small" id="fr-one" title="지금 표시된 곳 하나만 바꾸고 다음으로">바꾸기</button>
+            <button class="btn small primary" id="fr-all" title="찾은 곳을 한 번에 모두 바꾸기">모두 바꾸기</button>
+          </div>
           ${mode === 'ccfolia' ? '<select id="f-tab"></select>' : ''}
           <select id="f-who" title="${mode === 'roll20' ? '특정 캐릭터 메시지만 보기 (결과물에는 적용되지 않아요)' : '발언자'}"></select>
-          <label class="check"><input type="checkbox" id="f-hidden"> 숨긴 것만</label>
+          <label class="check" title="숨긴 대사와, 캐릭터·탭 토글을 꺼서 안 보이는 대사만 보기"><input type="checkbox" id="f-hidden"> 숨긴·끈 것만</label>
           ${mode === 'ccfolia' ? '<button id="btn-select" class="btn small">☑ 블록 선택 모드</button>' : ''}
           <span class="meta" id="f-count"></span>
         </div>
@@ -151,7 +162,7 @@ function layout() {
     const k = e.target.dataset.panel;
     if (k) { panel = k; drawPanel(); }
   };
-  $('#f-q').addEventListener('input', (e) => { filters.q = e.target.value.trim(); drawList(false); });
+  setupFindReplace();
   $('#f-tab')?.addEventListener('change', (e) => { filters.tab = e.target.value; drawList(false); });
   $('#f-who').addEventListener('change', (e) => { filters.who = e.target.value; drawList(false); });
   $('#f-hidden').addEventListener('change', (e) => { filters.hiddenOnly = e.target.checked; drawList(false); });
@@ -223,18 +234,14 @@ function drawAll() {
 
 // ================= 메시지 목록 =================
 function filteredItems() {
-  const q = filters.q.toLowerCase();
-  const filtering = filters.tab || filters.who || q || filters.hiddenOnly;
+  const filtering = filters.tab || filters.who || filters.hiddenOnly;
   return log.messages.filter((m) => {
-    if (m.kind !== 'message') {
-      if (!filtering) return true;
-      return !!q && (m.title || '').toLowerCase().includes(q);
-    }
+    if (m.kind !== 'message') return !filtering;
+    // 캐릭터 탭의 발언자 토글, 탭 메뉴의 탭 토글을 끈 대사는 미리보기에서 빠진다 (위쪽 발언자·탭 목록과 같은 방식)
+    const off = !speakerVisible(log, m.name) || !tabSetting(log, m.tab).visible;
+    if (filters.hiddenOnly) { if (!m.hidden && !off) return false; } else if (off) return false;
     if (filters.tab && m.tab !== filters.tab) return false;
     if (filters.who === '__none__' ? !!m.name : filters.who && m.name !== filters.who) return false;
-    if (filters.hiddenOnly && !m.hidden) return false;
-    if (q && !plainText(m.text).toLowerCase().includes(q) && !(m.name || '').toLowerCase().includes(q)
-      && !(m.roll?.result || '').toLowerCase().includes(q)) return false;
     return true;
   });
 }
@@ -248,11 +255,95 @@ function drawList(keepScroll = true) {
   app.querySelector('.log-card').dataset.theme = theme;
   const items = filteredItems();
   const decorated = decorate(log, items);
-  list = renderList(box, decorated, (d) => renderBlock(log, d, { theme, edit: mode, selected }), { chunk: CONFIG.RENDER_CHUNK, initial: keep });
+  list = renderList(box, decorated, (d) => renderBlock(log, d, { theme, edit: mode, selected }), { chunk: CONFIG.RENDER_CHUNK, initial: keep, onChunk: (h) => highlight(h, fr.term) });
   if (keepScroll) window.scrollTo(0, y);
   const total = log.messages.filter((m) => m.kind === 'message').length;
   $('#f-count').textContent = items.length === log.messages.length ? `블록 ${items.length}개` : `${items.length}개 표시 / 메시지 ${total}개`;
   drawSelBar();
+  refreshMatches();
+}
+
+// ================= 찾아 바꾸기 =================
+const fr = { term: '', matches: [], cur: -1 };   // matches: [{ id, n }] 미리보기 순서대로
+function refreshMatches() {
+  const out = [];
+  if (fr.term) {
+    for (const m of filteredItems()) {
+      const c = m.kind === 'message' ? countInHtml(m.text, fr.term) + countInText(m.roll?.result, fr.term)
+        : m.kind === 'section' ? countInText(m.title, fr.term) : 0;
+      for (let n = 0; n < c; n++) out.push({ id: m.id, n });
+    }
+  }
+  fr.matches = out;
+  if (fr.cur >= out.length) fr.cur = out.length - 1;
+  const el = $('#fr-count');
+  if (el) el.textContent = fr.term ? (out.length ? `${fr.cur >= 0 ? fr.cur + 1 : 0}/${out.length}` : '없음') : '';
+}
+function showMatch() {
+  app.querySelectorAll('mark.fr-hit.cur').forEach((x) => x.classList.remove('cur'));
+  const mt = fr.matches[fr.cur];
+  if (!mt) return;
+  const items = filteredItems();
+  list.ensure(items.findIndex((m) => m.id === mt.id));
+  const mk = app.querySelectorAll(`#messages .blk[data-id="${mt.id}"] mark.fr-hit`)[mt.n];
+  if (mk) { mk.classList.add('cur'); mk.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+  $('#fr-count').textContent = `${fr.cur + 1}/${fr.matches.length}`;
+}
+function setupFindReplace() {
+  const find = $('#fr-find');
+  let t = null;
+  find.addEventListener('input', () => {
+    clearTimeout(t);
+    t = setTimeout(() => { fr.term = find.value; fr.cur = -1; drawList(); }, 250);
+  });
+  const step = (d) => {
+    if (!fr.term) return find.focus();
+    if (!fr.matches.length) return toast('찾는 말이 없어요.', true);
+    fr.cur = (fr.cur + d + fr.matches.length) % fr.matches.length;
+    showMatch();
+  };
+  $('#fr-next').onclick = () => step(1);
+  $('#fr-prev').onclick = () => step(-1);
+  find.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); step(e.shiftKey ? -1 : 1); } });
+  $('#fr-one').onclick = () => {
+    if (!fr.term) return find.focus();
+    if (!fr.matches.length) return toast('찾는 말이 없어요.', true);
+    if (fr.cur < 0) { fr.cur = 0; showMatch(); return; }   // 처음엔 어디를 바꿀지 먼저 보여 줌
+    const mt = fr.matches[fr.cur];
+    const m = log.messages[indexOfId(log, mt.id)];
+    const rep = $('#fr-rep').value;
+    change(() => {
+      if (m.kind === 'section') { m.title = replaceInText(m.title, fr.term, rep, mt.n); return; }
+      const inText = countInHtml(m.text, fr.term);   // 대사 글자 다음에 주사위 결과 순서
+      if (mt.n < inText) m.text = replaceInHtml(m.text, fr.term, rep, mt.n).html;
+      else if (m.roll) m.roll.result = replaceInText(m.roll.result, fr.term, rep, mt.n - inText);
+    });
+    // 바꾼 뒤에는 같은 순번이 다음 찾은 곳이 된다
+    if (fr.matches.length) { fr.cur = Math.min(fr.cur, fr.matches.length - 1); showMatch(); } else { $('#fr-count').textContent = '모두 바꿨어요'; }
+  };
+  $('#fr-all').onclick = () => {
+    if (!fr.term) return find.focus();
+    const rep = $('#fr-rep').value;
+    let total = 0;
+    for (const m of log.messages) {
+      if (m.kind === 'message') total += countInHtml(m.text, fr.term) + countInText(m.roll?.result, fr.term);
+      if (m.kind === 'section') total += countInText(m.title, fr.term);
+    }
+    if (!total) return toast('찾는 말이 없어요.', true);
+    if (!confirm(`"${fr.term}"을(를) "${rep}"(으)로 ${total}곳 모두 바꿀까요?\n(숨기거나 꺼 둔 대사도 포함돼요. ↶ 실행 취소로 되돌릴 수 있어요.)`)) return;
+    change(() => {
+      for (const m of log.messages) {
+        if (m.kind === 'message') {
+          m.text = replaceInHtml(m.text, fr.term, rep).html;
+          if (m.roll?.result) m.roll.result = replaceInText(m.roll.result, fr.term, rep);
+        }
+        if (m.kind === 'section' && m.title) m.title = replaceInText(m.title, fr.term, rep);
+      }
+    });
+    fr.cur = -1;
+    refreshMatches();
+    toast(`${total}곳을 바꿨어요.`);
+  };
 }
 
 function scrollToBlock(bid) {
@@ -715,7 +806,7 @@ function panelTabs(box) {
     <h4>발언자별 통합 <small>같은 사람의 연속 대사를 한 블록처럼</small></h4>${chips('mergeSpeaker')}
     <h4>탭별 통합 <small>같은 탭의 연속 블록을 하나로 이어 줘요</small></h4>${chips('mergeTab')}
     <div class="row between"><h4>개별 탭 설정</h4><button class="btn small" id="p-random">🎨 무작위 색상 지정</button></div>
-    <p class="hint">토글을 끄면 그 탭이 읽기 화면·공유본에서 빠져요. <b>Alt+클릭</b>하면 그 탭만 남기고, 다시 Alt+클릭하면 모두 켜져요.</p>
+    <p class="hint">토글을 끄면 그 탭의 대사가 미리보기·읽기 화면·공유본에서 모두 빠져요(위쪽 "숨긴·끈 것만"을 켜면 다시 볼 수 있어요). <b>Alt+클릭</b>하면 그 탭만 남기고, 다시 Alt+클릭하면 모두 켜져요.</p>
     <div class="tab-list">${log.tabs.map((t, i) => {
       const s = tabSetting(log, t);
       return `<div class="tab-row" data-i="${i}">
@@ -941,7 +1032,8 @@ function panelChars(box) {
     ${failed ? `<div class="notice">⚠ 보관되지 않은 이미지가 ${failed}개 있어요. 아래 목록에서 <b>⚠ 보관 안 됨</b> 표시가 붙은 이미지를 파일로 채워 주세요.</div>` : ''}
     ${mode === 'ccfolia' ? `
     <h4>나레이션 캐릭터</h4>
-    <p class="hint">고른 캐릭터의 대사는 이름·스탠딩 없이 굵은 대사만 보여요. 여러 명을 고를 수 있고, 캐릭터마다 출력 방식을 따로 정할 수 있어요.</p>
+    <p class="hint">고른 캐릭터의 대사는 이름·스탠딩 없이 굵은 대사만 보여요. 여러 명을 고를 수 있고, 캐릭터마다 출력 방식을 따로 정할 수 있어요.
+    <b>나레이션 출력은 메인 탭에서만 적용</b>되고, 잡담·정보·비밀 탭에서는 보통 대사처럼 보여요.</p>
     <div class="narr-cards">${log.narrators.map((n, i) => `
       <div class="narr-card" data-i="${i}">
         <div class="row">
@@ -955,13 +1047,12 @@ function panelChars(box) {
         <div class="row"><span class="meta">출력 디자인</span>
           <div class="seg-btns">${NARR_STYLES.map(([k, l]) => `<button class="${n.style === k ? 'on' : ''}" data-style="${k}">${l}</button>`).join('')}</div></div>
         <label class="check"><input type="checkbox" class="switch" data-n="split"${n.split ? ' checked' : ''}> 나레이션 문단 자동 나누기</label>
-        <label class="check"><input type="checkbox" class="switch" data-n="inSecret"${n.inSecret ? ' checked' : ''}> 비밀탭에도 적용</label>
       </div>`).join('')}</div>
     <button class="btn small wide-btn" id="p-addnarr">＋ 나레이션 캐릭터 추가</button>` : ''}
 
     <div class="row between"><h4>발언자 목록</h4>
       <button class="btn small ghost" id="p-sort">⇅ ${charSort === 'appear' ? '등장순' : '이름순'}</button></div>
-    <p class="hint">토글을 끄면 그 캐릭터의 대사가 출력에서 빠져요. <b>Alt+클릭</b>하면 그 캐릭터만 남기고, 다시 Alt+클릭하면 모두 켜져요.<br>
+    <p class="hint">토글을 끄면 그 캐릭터의 대사가 미리보기·읽기 화면·공유본에서 모두 빠져요(위쪽 "숨긴·끈 것만"을 켜면 다시 볼 수 있어요). <b>Alt+클릭</b>하면 그 캐릭터만 남기고, 다시 Alt+클릭하면 모두 켜져요.<br>
     여기서 바꾼 <b>이름 색·스탠딩은 캐릭터 보관함에 자동으로 기록</b>되고(로그를 저장할 때 함께 저장), 같은 이름의 캐릭터가 나오는 로그에 자동으로 적용돼요.<br>
     🔒 비공개 이미지는 이 보관함에서만 보이고 공유본에서는 빠져요.</p>
     <div class="row"><input type="text" id="p-newchar" placeholder="추가할 캐릭터 이름 입력…"><button class="btn small primary" id="p-addchar">＋ 추가</button></div>
@@ -1018,7 +1109,7 @@ function panelChars(box) {
       const i = Number(e.target.closest('.narr-card').dataset.i);
       const k = e.target.dataset.n;
       if (k === 'name') change(() => { log.narrators[i].name = e.target.value; }, { all: true });
-      if (k === 'split' || k === 'inSecret') change(() => { log.narrators[i][k] = e.target.checked; });
+      if (k === 'split') change(() => { log.narrators[i][k] = e.target.checked; });
     };
     cards.onclick = (e) => {
       const card = e.target.closest('.narr-card');

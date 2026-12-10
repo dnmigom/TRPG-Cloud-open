@@ -7,7 +7,7 @@
 //   bgm      유튜브 BGM           { id, kind, url, title }
 //
 // log.speakers[이름]     { color, avatar, visible }  등장인물 설정 (비어 있으면 원래 값, visible:false면 출력에서 빠짐)
-// log.narrators          [{ name, style, split, inSecret }]  나레이션 캐릭터 (여러 명, 캐릭터마다 출력 방식)
+// log.narrators          [{ name, style, split }]  나레이션 캐릭터 (여러 명, 캐릭터마다 출력 방식, 메인 탭에서만 적용)
 // log.tabSettings[탭]    { label, type, color, textColor, bold, italic, visible }
 // log.tabOptions         { showNameOn, 탭 종류별 showName, mergeSpeaker, mergeTab }
 // log.design             보기 설정

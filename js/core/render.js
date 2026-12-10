@@ -106,7 +106,7 @@ export function narratorOf(log, m) {
   if (!m.name) return null;
   const n = (log.narrators || []).find((x) => x.name === m.name);
   if (!n) return null;
-  return tabSetting(log, m.tab).type !== 'secret' || n.inSecret ? n : null;
+  return tabSetting(log, m.tab).type === 'main' ? n : null;   // 나레이션 출력은 메인 탭에서만
 }
 export const isNarrator = (log, m) => !!narratorOf(log, m);
 
@@ -221,7 +221,7 @@ export function renderBlock(log, d, opts = {}) {
 
 // ---------- 긴 로그를 조금씩 그리기 ----------
 // 반환: { stop(), count(), ensure(index) }
-export function renderList(container, items, renderOne, { chunk = 300, initial = 0, empty = '표시할 메시지가 없어요.' } = {}) {
+export function renderList(container, items, renderOne, { chunk = 300, initial = 0, empty = '표시할 메시지가 없어요.', onChunk } = {}) {
   container.innerHTML = '';
   if (!items.length) {
     container.innerHTML = `<p class="hint">${esc(empty)}</p>`;
@@ -242,6 +242,7 @@ export function renderList(container, items, renderOne, { chunk = 300, initial =
     holder.querySelectorAll('.msg-text a[href]').forEach((a) => { a.target = '_blank'; a.rel = 'noopener'; });
     resolvePrivateImages(holder);
     container.insertBefore(holder, sentinel);
+    onChunk?.(holder);
     if (index >= items.length) { observer.disconnect(); sentinel.remove(); }
   };
   const observer = new IntersectionObserver((entries) => {

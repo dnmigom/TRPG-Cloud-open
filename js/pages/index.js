@@ -72,7 +72,14 @@ function posterCard(e) {
 
 function ticketCard(e) {
   const href = `read.html?id=${encodeURIComponent(e.id)}`;
-  const dr = dateRange(e.startDate, e.endDate);
+  const fd = (d) => esc(d.replace(/-/g, '.'));
+  const a = e.startDate;
+  const z = e.endDate;
+  // 날짜 사이에 물결(~)을 따로 한 줄로
+  const dates = a && z && a !== z ? `<div>${fd(a)}</div><div class="tilde">~</div><div>${fd(z)}</div>`
+    : a && !z ? `<div>${fd(a)}</div><div class="tilde">~</div>`
+    : !a && z ? `<div class="tilde">~</div><div>${fd(z)}</div>`
+    : a ? `<div>${fd(a)}</div>` : '';
   return `
     <article class="ticket">
       <a class="ticket-img" href="${href}">
@@ -89,7 +96,7 @@ function ticketCard(e) {
       </div>
       <div class="ticket-stub">
         ${statusBadge(e.status) || '<span class="meta">—</span>'}
-        <div class="ticket-date">${dr ? esc(dr).replace(' ~ ', '<br>~ ') : '<span class="meta">날짜 없음</span>'}</div>
+        <div class="ticket-date">${dates || '<span class="meta">날짜 없음</span>'}</div>
         <a class="btn small" href="edit.html?id=${encodeURIComponent(e.id)}">편집</a>
       </div>
     </article>`;
