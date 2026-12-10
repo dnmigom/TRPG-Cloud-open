@@ -1,0 +1,117 @@
+// 공통 화면: 머리글, 테마, 토큰 설정, 알림, 진행 표시
+import { CONFIG } from '../../config.js';
+import { getToken, setToken, checkRepos } from './github.js';
+import { esc } from '../parsers/common.js';
+import { MISSING_SRC } from './private-images.js';
+
+export const $ = (sel, root = document) => root.querySelector(sel);
+const THEME_KEY = 'trpg-log:theme';
+
+export function getTheme() {
+  try { return localStorage.getItem(THEME_KEY) || CONFIG.DEFAULT_THEME; } catch { return CONFIG.DEFAULT_THEME; }
+}
+function setTheme(t) {
+  try { localStorage.setItem(THEME_KEY, t); } catch { /* 무시 */ }
+  document.documentElement.dataset.theme = t;
+  window.dispatchEvent(new CustomEvent('themechange', { detail: t }));
+}
+
+// minimal: 공유 링크로 연 사람에게는 메뉴를 숨긴다.
+export function setupPage(active, { minimal = false } = {}) {
+  document.documentElement.dataset.theme = getTheme();
+  const links = [['index.html', '목록', 'list'], ['upload.html', '로그 올리기', 'upload'], ['images.html', '이미지 올리기', 'images']];
+  const header = document.createElement('header');
+  header.className = 'site-header';
+  header.innerHTML = `
+    <a class="site-title" href="${minimal ? '#' : 'index.html'}">${esc(CONFIG.SITE_TITLE)}</a>
+    ${minimal ? '' : `<nav class="site-nav">${links.map(([h, l, k]) => `<a href="${h}"${k === active ? ' class="active"' : ''}>${l}</a>`).join('')}</nav>`}
+    <div class="header-actions">
+      <button class="btn ghost" id="btn-theme"></button>
+      ${minimal ? '' : '<button class="btn ghost" id="btn-settings"></button>'}
+    </div>`;
+  document.body.prepend(header);
+  document.body.insertAdjacentHTML('beforeend', `
+    <dialog id="dlg-settings" class="dialog">
+      <h3>GitHub 연결</h3>
+      <p class="hint">저장소 3개에 Contents 읽기/쓰기 권한이 있는 토큰을 넣어 주세요. 토큰은 이 브라우저에만 저장돼요.</p>
+      <input type="password" id="token-input" placeholder="github_pat_...">
+      <div class="row">
+        <button id="btn-token-save" class="btn primary">저장</button>
+        <button id="btn-token-check" class="btn">연결 확인</button>
+        <button id="btn-token-clear" class="btn">지우기</button>
+        <form method="dialog"><button class="btn ghost">닫기</button></form>
+      </div>
+      <ul id="check-results" class="check-results"></ul>
+    </dialog>
+    <div id="busy" class="busy" hidden><div class="busy-box"><div class="spinner"></div><div id="busy-label">처리 중…</div></div></div>`);
+
+  const themeBtn = $('#btn-theme');
+  const themeLabel = () => { themeBtn.textContent = getTheme() === 'dark' ? '☀ 밝게' : '☾ 어둡게'; };
+  themeLabel();
+  themeBtn.addEventListener('click', () => { setTheme(getTheme() === 'dark' ? 'light' : 'dark'); themeLabel(); });
+
+  // 불러오지 못한 이미지는 깨진 아이콘 대신 "이미지 없음"으로
+  document.addEventListener('error', (e) => {
+    const img = e.target;
+    if (img.tagName !== 'IMG' || img.dataset.failed || img.src.startsWith('data:')) return;
+    img.dataset.failed = '1';
+    img.title = `불러오지 못한 이미지: ${img.src}`;
+    img.src = MISSING_SRC;
+  }, true);
+  if (minimal) return;
+
+  const btn = $('#btn-settings');
+  const refresh = () => { btn.textContent = getToken() ? '⚙ 연결됨' : '⚙ 연결하기'; };
+  refresh();
+  btn.addEventListener('click', () => { $('#token-input').value = getToken(); $('#dlg-settings').showModal(); });
+  $('#btn-token-save').addEventListener('click', () => { setToken($('#token-input').value); refresh(); toast('저장했어요. 새로고침하면 반영돼요.'); });
+  $('#btn-token-clear').addEventListener('click', () => { setToken(''); $('#token-input').value = ''; refresh(); toast('토큰을 지웠어요.'); });
+  $('#btn-token-check').addEventListener('click', async () => {
+    if ($('#token-input').value.trim() !== getToken()) { setToken($('#token-input').value); refresh(); }
+    const ul = $('#check-results');
+    ul.innerHTML = '<li>확인 중…</li>';
+    const results = await checkRepos();
+    ul.innerHTML = results.map((r) => `<li class="${r.ok ? 'ok' : 'bad'}">${r.ok ? '✅' : '❌'} ${esc(r.label)} (${esc(r.repo)}): ${esc(r.note)}</li>`).join('');
+  });
+}
+
+export function toast(msg, isError = false) {
+  const el = document.createElement('div');
+  el.className = `toast${isError ? ' error' : ''}`;
+  el.textContent = msg;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), isError ? 7000 : 2500);
+}
+
+// 오래 걸리는 작업 중 화면 잠금 + 진행 메시지. 실패하면 알림을 띄우고 undefined 반환.
+export async function busy(task) {
+  const overlay = $('#busy');
+  const label = $('#busy-label');
+  overlay.hidden = false;
+  try {
+    return await task((msg) => { label.textContent = msg; });
+  } catch (e) {
+    console.error(e);
+    toast(e.message || String(e), true);
+    return undefined;
+  } finally {
+    overlay.hidden = true;
+    label.textContent = '처리 중…';
+  }
+}
+
+export async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); toast('복사했어요.'); }
+  catch { prompt('아래 내용을 복사해 주세요.', text); }
+}
+
+export function downloadFile(name, content, type = 'application/octet-stream') {
+  const url = URL.createObjectURL(new Blob([content], { type }));
+  const a = Object.assign(document.createElement('a'), { href: url, download: name });
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export const params = new URLSearchParams(location.search);
