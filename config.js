@@ -26,5 +26,5 @@ export const CONFIG = {
   RENDER_CHUNK: 300,
 
   // 기본 테마: 'dark' 또는 'light'
-  DEFAULT_THEME: 'light,
+  DEFAULT_THEME: 'light',
 };
