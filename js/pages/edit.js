@@ -9,7 +9,7 @@ import {
 import { parseLogFile, decodeBytes } from '../parsers/detect.js';
 import { sanitizeHTML, esc } from '../parsers/common.js';
 import {
-  normalizeLog, nextId, indexOfId, tabSetting, TAB_TYPES, FONTS, plainText, isRoll20Hidden,
+  normalizeLog, nextId, indexOfId, tabSetting, TAB_TYPES, FONTS, plainText, isRoll20Hidden, newNarrator, renameSpeaker,
 } from '../core/model.js';
 import {
   collectImageRefs, refKind, migrateImages, replaceWithFile, replaceWithUrl, retryImage, changePrivacy,
@@ -580,10 +580,13 @@ function panelTabs(box) {
   const counts = {};
   for (const m of log.messages) if (m.kind === 'message') counts[m.tab] = (counts[m.tab] || 0) + 1;
   box.innerHTML = `
-    <h4>탭 이름 표시 <small>켜진 종류의 탭은 메시지에 탭 이름이 붙어요</small></h4>${chips('showName')}
+    <label class="switch-row"><span><b>탭 이름 표시</b><small>켜면 아래에서 고른 종류의 탭에 탭 이름이 붙어요</small></span>
+      <input type="checkbox" class="switch" id="p-shownameon"${log.tabOptions.showNameOn ? ' checked' : ''}></label>
+    ${chips('showName')}
     <h4>발언자별 통합 <small>같은 사람의 연속 대사를 한 블록처럼</small></h4>${chips('mergeSpeaker')}
     <h4>탭별 통합 <small>같은 탭의 연속 블록을 하나로 이어 줘요</small></h4>${chips('mergeTab')}
-    <div class="row between"><h4>개별 탭 설정</h4><button class="btn small" id="p-random">🎨 무작위 색상</button></div>
+    <div class="row between"><h4>개별 탭 설정</h4><button class="btn small" id="p-random">🎨 무작위 색상 지정</button></div>
+    <p class="hint">토글을 끄면 그 탭이 읽기 화면·공유본에서 빠져요. <b>Alt+클릭</b>하면 그 탭만 남기고, 다시 Alt+클릭하면 모두 켜져요.</p>
     <div class="tab-list">${log.tabs.map((t, i) => {
       const s = tabSetting(log, t);
       return `<div class="tab-row" data-i="${i}">
@@ -594,7 +597,8 @@ function panelTabs(box) {
         </div>
         <div class="row">
           <div class="seg-btns">${Object.entries(TAB_TYPES).map(([k, l]) => `<button class="${s.type === k ? 'on' : ''}" data-type-set="${k}">${l}</button>`).join('')}</div>
-          <input type="color" data-f="color" value="${toHex(s.color || '#a593d6')}" title="탭 색">
+          <input type="color" data-f="color" value="${toHex(s.color || '#a593d6')}" title="탭 색 (탭 이름표·정보/비밀 상자)">
+          <label class="fmt color-fmt${s.textColor ? ' on' : ''}" title="글자색 (오른쪽 클릭: 원래대로)"><u>A</u><input type="color" data-f="textColor" value="${toHex(s.textColor || '#888888')}"></label>
           <button class="fmt${s.bold ? ' on' : ''}" data-f="bold" title="굵게"><b>B</b></button>
           <button class="fmt${s.italic ? ' on' : ''}" data-f="italic" title="기울임"><i>I</i></button>
         </div>
@@ -603,13 +607,24 @@ function panelTabs(box) {
     <p class="hint">탭 종류: <b>잡담</b>은 작고 흐리게, <b>정보</b>는 상자, <b>비밀</b>은 보라색 상자로 보여요. 꺼 둔 탭은 읽기 화면과 공유본에서 빠져요.</p>`;
 
   const setTab = (i, patch) => { const t = log.tabs[i]; log.tabSettings[t] = { ...tabSetting(log, t), ...patch }; };
+  box.querySelector('#p-shownameon').onchange = (e) => change(() => { log.tabOptions.showNameOn = e.target.checked; }, { all: true });
+  box.querySelectorAll('.color-fmt').forEach((l) => l.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    change(() => setTab(Number(l.closest('.tab-row').dataset.i), { textColor: '' }), { all: true });
+  }));
+  box.addEventListener('click', (e) => {
+    if (e.target.dataset.f !== 'visible' || !e.altKey) return;
+    e.preventDefault();
+    const row = e.target.closest('.tab-row');
+    change(() => soloToggle(log.tabs, (t) => tabSetting(log, t).visible, (t, on) => setTab(log.tabs.indexOf(t), { visible: on }), log.tabs[row.dataset.i]), { all: true });
+  }, true);
   box.onclick = (e) => {
     const chip = e.target.closest('[data-opt]');
     if (chip) change(() => { const o = log.tabOptions[chip.dataset.opt]; o[chip.dataset.type] = !o[chip.dataset.type]; }, { all: true });
     const row = e.target.closest('.tab-row');
     const typeBtn = e.target.closest('[data-type-set]');
     if (row && typeBtn) change(() => setTab(Number(row.dataset.i), { type: typeBtn.dataset.typeSet }), { all: true });
-    const fmt = e.target.closest('.fmt');
+    const fmt = e.target.closest('.fmt[data-f]');
     if (row && fmt) change(() => { const s = tabSetting(log, log.tabs[row.dataset.i]); setTab(Number(row.dataset.i), { [fmt.dataset.f]: !s[fmt.dataset.f] }); }, { all: true });
     if (e.target.id === 'p-random') change(() => log.tabs.forEach((t, i) => setTab(i, { color: randomColor() })), { all: true });
   };
@@ -618,7 +633,7 @@ function panelTabs(box) {
     if (!row) return;
     const f = e.target.dataset.f;
     const v = f === 'visible' ? e.target.checked : e.target.value.trim();
-    if (f === 'visible' || f === 'label' || f === 'color') change(() => setTab(Number(row.dataset.i), { [f]: f === 'label' ? (v || log.tabs[row.dataset.i]) : v }), { all: true });
+    if (f === 'visible' || f === 'label' || f === 'color' || f === 'textColor') change(() => setTab(Number(row.dataset.i), { [f]: f === 'label' ? (v || log.tabs[row.dataset.i]) : v }), { all: true });
   };
 }
 
@@ -643,96 +658,169 @@ function thumb(ref) {
   return `src="${esc(ref)}"`;
 }
 
+let charSort = 'appear';   // 'appear' 등장순 | 'name' 이름순
+const NARR_STYLES = [['center', '기본'], ['italic', '이탤릭'], ['paragraph', '단락']];
+
+// Alt+클릭: 이것만 켜기 / 이미 이것만 켜져 있으면 모두 켜기
+function soloToggle(keys, isOn, setOn, key) {
+  const onlyThis = keys.every((k) => (k === key ? isOn(k) : !isOn(k)));
+  keys.forEach((k) => setOn(k, onlyThis ? true : k === key));
+}
+
 function panelChars(box) {
   const defs = speakerDefaults();
-  const d = log.design;
+  let names = Object.keys(defs);
+  if (charSort === 'name') names = [...names].sort((a, b) => a.localeCompare(b, 'ko'));
+  const narrNames = log.narrators.map((n) => n.name);
   box.innerHTML = `
-    <h4>나레이션</h4>
-    <p class="hint">나레이션으로 지정한 캐릭터의 대사는 이름·스탠딩 없이 본문만 보여요.</p>
-    <div class="row"><span class="meta">출력 방식</span>
-      <select id="p-narr"><option value="center"${d.narration === 'center' ? ' selected' : ''}>기본 (가운데 정렬)</option>
-      <option value="italic"${d.narration === 'italic' ? ' selected' : ''}>이탤릭</option>
-      <option value="paragraph"${d.narration === 'paragraph' ? ' selected' : ''}>단락 (왼쪽 정렬 문단)</option></select></div>
-    ${sw('narrationSplit', d.narrationSplit, '나레이션 문단 자동 나누기', '줄바꿈마다 문단 간격을 넣어요.')}
-    ${sw('narrationInSecret', d.narrationInSecret, '비밀 탭에도 적용')}
+    <div class="row between"><h4>나레이션 캐릭터</h4></div>
+    <p class="hint">고른 캐릭터의 대사는 이름·스탠딩 없이 대사만 보여요. 여러 명을 고를 수 있고, 캐릭터마다 출력 방식을 따로 정할 수 있어요.</p>
+    <div class="narr-cards">${log.narrators.map((n, i) => `
+      <div class="narr-card" data-i="${i}">
+        <div class="row">
+          <b class="narr-title">나레이션 캐릭터${log.narrators.length > 1 ? ` (${i + 1})` : ''}</b>
+          <select data-n="name">
+            <option value="">선택 안 함</option>
+            ${names.filter((x) => x === n.name || !narrNames.includes(x)).map((x) => `<option value="${esc(x)}"${x === n.name ? ' selected' : ''}>${esc(x)}</option>`).join('')}
+          </select>
+          <button class="btn small ghost" data-n="remove" title="이 나레이션 캐릭터 빼기">✕</button>
+        </div>
+        <div class="row"><span class="meta">출력 디자인</span>
+          <div class="seg-btns">${NARR_STYLES.map(([k, l]) => `<button class="${n.style === k ? 'on' : ''}" data-style="${k}">${l}</button>`).join('')}</div></div>
+        <label class="check"><input type="checkbox" class="switch" data-n="split"${n.split ? ' checked' : ''}> 나레이션 문단 자동 나누기</label>
+        <label class="check"><input type="checkbox" class="switch" data-n="inSecret"${n.inSecret ? ' checked' : ''}> 비밀탭에도 적용</label>
+      </div>`).join('')}</div>
+    <button class="btn small wide-btn" id="p-addnarr">＋ 나레이션 캐릭터 추가</button>
 
-    <h4>발언자 목록</h4>
-    <div class="row"><input type="text" id="p-newchar" placeholder="추가할 캐릭터 이름"><button class="btn small" id="p-addchar">추가</button></div>
-    <div class="row">
-      <span class="meta">새로 올리는 스탠딩:</span>
-      <select id="p-avpriv"><option value="public">공개</option><option value="private">🔒 비공개</option></select>
-      <button class="btn small" id="p-loadstore">📦 보관함에서 불러오기</button>
-    </div>
-    <div class="speakers">${Object.entries(defs).map(([name, df]) => {
+    <h4>캐릭터 보관함</h4>
+    <p class="hint">스탠딩·이름 색을 저장해 두고 다른 로그에서 다시 쓸 수 있어요. 보관함(비공개 저장소)에 저장돼서 다른 기기에서도 불러올 수 있어요.</p>
+    <select id="p-store"><option value="">📦 보관함에서 불러오기…</option></select>
+
+    <div class="row between"><h4>발언자 목록</h4>
+      <button class="btn small ghost" id="p-sort">⇅ ${charSort === 'appear' ? '등장순' : '이름순'}</button></div>
+    <p class="hint">토글을 끄면 그 캐릭터의 대사가 읽기 화면·공유본에서 빠져요. <b>Alt+클릭</b>하면 그 캐릭터만 남기고, 다시 Alt+클릭하면 모두 켜져요.</p>
+    <div class="row"><input type="text" id="p-newchar" placeholder="추가할 캐릭터 이름 입력…"><button class="btn small primary" id="p-addchar">＋ 추가</button></div>
+    <div class="row"><span class="meta">새로 올리는 스탠딩:</span>
+      <select id="p-avpriv"><option value="public">공개</option><option value="private">🔒 비공개</option></select></div>
+    <div class="speakers">${names.map((name) => {
+      const df = defs[name];
       const sp = log.speakers[name] || {};
-      return `<div class="speaker" data-name="${esc(name)}">
-        <img class="speaker-avatar" ${thumb(sp.avatar || df.avatar)} alt="">
+      const avatar = sp.avatar || df.avatar;
+      const visible = sp.visible !== false;
+      return `<div class="speaker${visible ? '' : ' off'}" data-name="${esc(name)}">
+        <input type="checkbox" class="switch" data-sp="visible"${visible ? ' checked' : ''} title="출력에 표시 (Alt+클릭: 이 캐릭터만)">
         <div class="speaker-main">
-          <div class="row"><b>${esc(name)}</b><span class="meta">${df.count}개</span>
-            <label class="check"><input type="checkbox" data-sp="narrator"${sp.narrator ? ' checked' : ''}> 나레이션</label></div>
           <div class="row">
-            <input type="color" value="${toHex(sp.color || df.color)}" data-sp="color" title="이름 색">
-            <input type="text" value="${esc(sp.avatar || '')}" placeholder="스탠딩 이미지 URL (비우면 원래 이미지)" data-sp="avatar">
+            <b class="speaker-name">${esc(name)}</b>
+            <button class="icon-btn" data-sp="rename" title="이름 바꾸기 (모든 대사에 적용)">✎</button>
+            ${narrNames.includes(name) ? '<span class="badge">나레이션</span>' : ''}
+            <span class="meta">${df.count}개</span>
           </div>
           <div class="row">
-            <label class="btn small">파일<input type="file" accept="image/*" data-sp="file" hidden></label>
-            <button class="btn small ghost" data-sp="reset">기본값</button>
+            <input type="color" value="${toHex(sp.color || df.color)}" data-sp="color" title="이름 색">
+            <input type="text" value="${esc(sp.avatar || '')}" placeholder="이미지 URL" data-sp="avatar">
+          </div>
+          <div class="row">
+            <button class="btn small ghost" data-sp="reset" title="색·스탠딩을 원래 로그 값으로">기본값</button>
             <button class="btn small ghost" data-sp="store">📦 보관함에 저장</button>
           </div>
         </div>
+        <label class="speaker-avatar-slot" title="스탠딩 이미지 파일 올리기">
+          <img class="speaker-avatar" ${thumb(avatar)} alt="">
+          <span class="plus">＋</span>
+          <input type="file" accept="image/*" data-sp="file" hidden>
+        </label>
       </div>`;
-    }).join('')}</div>
-    <p class="hint">캐릭터 보관함은 보관함(비공개 저장소)에 저장돼서 다른 로그·다른 기기에서도 불러올 수 있어요.</p>`;
+    }).join('')}</div>`;
 
-  box.querySelector('#p-narr').onchange = (e) => change(() => { log.design.narration = e.target.value; });
-  box.querySelectorAll('.switch-row [data-k]').forEach((c) => c.onchange = () => change(() => { log.design[c.dataset.k] = c.checked; }));
+  // ----- 나레이션 카드 -----
+  const cards = box.querySelector('.narr-cards');
+  cards.onchange = (e) => {
+    const i = Number(e.target.closest('.narr-card').dataset.i);
+    const k = e.target.dataset.n;
+    if (k === 'name') change(() => { log.narrators[i].name = e.target.value; }, { all: true });
+    if (k === 'split' || k === 'inSecret') change(() => { log.narrators[i][k] = e.target.checked; });
+  };
+  cards.onclick = (e) => {
+    const card = e.target.closest('.narr-card');
+    if (!card) return;
+    const i = Number(card.dataset.i);
+    if (e.target.dataset.style) change(() => { log.narrators[i].style = e.target.dataset.style; }, { all: true });
+    if (e.target.dataset.n === 'remove') change(() => { log.narrators.splice(i, 1); }, { all: true });
+  };
+  box.querySelector('#p-addnarr').onclick = () => change(() => { log.narrators.push(newNarrator()); }, { all: true });
+
+  // ----- 캐릭터 보관함 -----
+  const storeSel = box.querySelector('#p-store');
+  const fillStore = async () => {
+    if (storeSel.dataset.loaded) return;
+    storeSel.dataset.loaded = '1';
+    try { charStore ||= await loadCharacters(); } catch { charStore = {}; }
+    const saved = Object.keys(charStore);
+    storeSel.innerHTML = `<option value="">📦 보관함에서 불러오기… (${saved.length}명)</option>`
+      + saved.map((n) => `<option value="${esc(n)}">${esc(n)}${defs[n] ? '' : ' (새로 추가)'}</option>`).join('');
+  };
+  storeSel.addEventListener('focus', fillStore);
+  storeSel.addEventListener('mousedown', fillStore);
+  storeSel.onchange = () => {
+    const n = storeSel.value;
+    if (!n || !charStore?.[n]) return;
+    change(() => { log.speakers[n] = { ...log.speakers[n], color: charStore[n].color || '', avatar: charStore[n].avatar || '' }; }, { all: true });
+    toast(`"${n}"의 스탠딩·색을 불러왔어요.`);
+  };
+
+  // ----- 발언자 목록 -----
+  box.querySelector('#p-sort').onclick = () => { charSort = charSort === 'appear' ? 'name' : 'appear'; drawPanel(); };
   box.querySelector('#p-addchar').onclick = () => {
     const n = box.querySelector('#p-newchar').value.trim();
     if (!n) return;
-    change(() => { log.speakers[n] ||= { color: '', avatar: '', narrator: false }; }, { all: true });
+    if (defs[n]) return toast('이미 있는 캐릭터예요.', true);
+    change(() => { log.speakers[n] = { color: '', avatar: '' }; }, { all: true });
   };
-  box.querySelector('#p-loadstore').onclick = async () => {
-    const chars = await busy(async (p) => { p('캐릭터 보관함 불러오는 중…'); return (charStore ||= await loadCharacters()); });
-    if (!chars) return;
-    const hits = Object.keys(defs).filter((n) => chars[n]);
-    if (!hits.length) return toast('보관함에 같은 이름의 캐릭터가 없어요.', true);
-    change(() => hits.forEach((n) => { log.speakers[n] = { ...log.speakers[n], color: chars[n].color || '', avatar: chars[n].avatar || '' }; }), { all: true });
-    toast(`${hits.length}명의 설정을 불러왔어요.`);
-  };
-
-  const spOf = (row) => (log.speakers[row.dataset.name] ||= { color: '', avatar: '', narrator: false });
-  box.querySelector('.speakers').onchange = async (e) => {
+  const spOf = (name) => (log.speakers[name] ||= { color: '', avatar: '' });
+  const list = box.querySelector('.speakers');
+  list.addEventListener('click', (e) => {
     const row = e.target.closest('.speaker');
     if (!row) return;
+    const name = row.dataset.name;
     const k = e.target.dataset.sp;
-    if (k === 'narrator') change(() => { spOf(row).narrator = e.target.checked; });
-    if (k === 'color') change(() => { spOf(row).color = e.target.value; }, { all: true });
-    if (k === 'avatar') change(() => { spOf(row).avatar = e.target.value.trim(); }, { all: true });
+    if (k === 'visible' && e.altKey) {
+      e.preventDefault();
+      change(() => soloToggle(names, (x) => log.speakers[x]?.visible !== false, (x, on) => { spOf(x).visible = on; }, name), { all: true });
+    }
+    if (k === 'rename') {
+      const to = prompt(`"${name}"의 새 이름 (모든 대사에 적용돼요)`, name)?.trim();
+      if (to && to !== name) change(() => renameSpeaker(log, name, to), { all: true });
+    }
+    if (k === 'reset') change(() => { const v = log.speakers[name]?.visible; delete log.speakers[name]; if (v === false) spOf(name).visible = false; }, { all: true });
+    if (k === 'store') saveToStore(name, defs[name]);
+  });
+  list.addEventListener('change', async (e) => {
+    const row = e.target.closest('.speaker');
+    if (!row) return;
+    const name = row.dataset.name;
+    const k = e.target.dataset.sp;
+    if (k === 'visible') change(() => { spOf(name).visible = e.target.checked; }, { all: true });
+    if (k === 'color') change(() => { spOf(name).color = e.target.value; }, { all: true });
+    if (k === 'avatar') change(() => { spOf(name).avatar = e.target.value.trim(); }, { all: true });
     if (k === 'file' && e.target.files[0]) {
       const file = e.target.files[0];
       const res = await busy((p) => storeImages([{ key: 'a', blob: file, privacy: box.querySelector('#p-avpriv').value, name: file.name }], p));
-      if (res) { change(() => { spOf(row).avatar = res.a; }, { all: true }); toast('스탠딩을 올렸어요. 로그도 저장해 주세요.'); }
+      if (res) { change(() => { spOf(name).avatar = res.a; }, { all: true }); toast('스탠딩을 올렸어요. 로그도 저장해 주세요.'); }
     }
-  };
-  box.querySelector('.speakers').onclick = async (e) => {
-    const row = e.target.closest('.speaker');
-    const k = e.target.dataset.sp;
-    if (!row || !k) return;
-    if (k === 'reset') change(() => { delete log.speakers[row.dataset.name]; }, { all: true });
-    if (k === 'store') {
-      const name = row.dataset.name;
-      const df = defs[name];
-      const sp = log.speakers[name] || {};
-      const ok = await busy(async (p) => {
-        p('캐릭터 보관함에 저장하는 중…');
-        charStore ||= await loadCharacters();
-        charStore[name] = { color: sp.color || df.color || '', avatar: sp.avatar || df.avatar || '' };
-        await saveCharacters(charStore);
-        return true;
-      });
-      if (ok) toast(`"${name}"을(를) 보관함에 저장했어요.`);
-    }
-  };
+  });
+}
+
+async function saveToStore(name, df) {
+  const sp = log.speakers[name] || {};
+  const ok = await busy(async (p) => {
+    p('캐릭터 보관함에 저장하는 중…');
+    charStore ||= await loadCharacters();
+    charStore[name] = { color: sp.color || df?.color || '', avatar: sp.avatar || df?.avatar || '' };
+    await saveCharacters(charStore);
+    return true;
+  });
+  if (ok) toast(`"${name}"을(를) 보관함에 저장했어요.`);
 }
 
 // ---------- 삽화 (코코포리아) ----------

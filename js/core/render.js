@@ -2,7 +2,7 @@
 import { esc } from '../parsers/common.js';
 import { PRIVATE_PREFIX, EMBED_PREFIX } from './images.js';
 import { LOCK_SRC, MISSING_SRC, resolvePrivateImages } from './private-images.js';
-import { tabSetting, TAB_TYPES } from './model.js';
+import { tabSetting, TAB_TYPES, speakerVisible } from './model.js';
 
 export { esc };
 
@@ -95,15 +95,20 @@ export function applyDesign(box, log, readerTheme) {
 }
 
 // 읽기 화면·공유본에 나오는 블록 (숨긴 메시지·끈 탭 제외)
+export const isOff = (log, m) => m.kind === 'message' && (m.hidden || !tabSetting(log, m.tab).visible || !speakerVisible(log, m.name));
 export function visibleBlocks(log) {
-  return log.messages.filter((m) => m.kind !== 'message' || (!m.hidden && tabSetting(log, m.tab).visible));
+  return log.messages.filter((m) => !isOff(log, m));
 }
 
 // ---------- 앞뒤 메시지를 보고 통합 여부 계산 ----------
-export function isNarrator(log, m) {
-  if (!m.name || !log.speakers?.[m.name]?.narrator) return false;
-  return tabSetting(log, m.tab).type !== 'secret' || log.design.narrationInSecret;
+// 이 메시지의 발언자가 나레이션 캐릭터면 그 카드 설정을, 아니면 null
+export function narratorOf(log, m) {
+  if (!m.name) return null;
+  const n = (log.narrators || []).find((x) => x.name === m.name);
+  if (!n) return null;
+  return tabSetting(log, m.tab).type !== 'secret' || n.inSecret ? n : null;
 }
+export const isNarrator = (log, m) => !!narratorOf(log, m);
 
 export function decorate(log, items) {
   const roll20 = log.source?.startsWith('roll20');
@@ -146,17 +151,17 @@ function rollHtml(roll) {
 function messageHtml(log, d, { theme, embedded }) {
   const { m } = d;
   const ts = tabSetting(log, m.tab);
-  const narr = isNarrator(log, m);
+  const narr = narratorOf(log, m);
   const desc = m.type === 'desc';
   const showHead = !d.cont && !narr && !desc;
   const avatar = avatarOf(log, m);
-  const tabLabel = log.tabOptions.showName[ts.type] && !d.joinPrev && !narr && !d.cont
+  const tabLabel = log.tabOptions.showNameOn && log.tabOptions.showName[ts.type] && !d.joinPrev && !narr && !d.cont
     ? `<span class="msg-tab">${esc(ts.label)}</span>` : '';
-  const textStyle = [ts.bold ? 'font-weight:700' : '', ts.italic ? 'font-style:italic' : ''].filter(Boolean).join(';');
+  const textStyle = [ts.bold ? 'font-weight:700' : '', ts.italic ? 'font-style:italic' : '', ts.textColor ? `color:${readableColor(ts.textColor, theme)}` : ''].filter(Boolean).join(';');
   const cls = [
     'msg', `type-${m.type}`, `tabtype-${ts.type}`,
-    d.cont && 'cont', d.joinPrev && 'join-prev', m.mine && 'mine', m.hidden && 'is-hidden',
-    narr && `narr narr-${log.design.narration}`, narr && log.design.narrationSplit && 'narr-split',
+    d.cont && 'cont', d.joinPrev && 'join-prev', m.mine && 'mine', isOff(log, m) && 'is-hidden',
+    narr && `narr narr-${narr.style}`, narr?.split && 'narr-split',
   ].filter(Boolean).join(' ');
   const avatarHtml = narr || desc ? ''
     : showHead && avatar ? `<img class="msg-avatar" ${imgSrcAttrs(avatar, embedded)} alt="" loading="lazy">`

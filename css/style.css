@@ -92,7 +92,7 @@ input[type="text"], input[type="password"], input[type="search"], input[type="nu
 .msg-head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
 .msg-name { font-weight: 700; }
 .msg-tab, .msg-time { font-size: 11px; color: var(--muted); }
-.msg-text { word-break: break-word; }
+.msg-text { word-break: break-word; overflow-wrap: anywhere; }
 .msg-text img { max-width: 100%; height: auto; border-radius: 6px; }
 .msg.type-desc { justify-content: center; text-align: center; }
 .msg.type-desc .msg-body { max-width: 100%; }
@@ -109,7 +109,7 @@ input[type="text"], input[type="password"], input[type="search"], input[type="nu
 .sentinel { height: 1px; }
 
 /* 코코포리아 주사위 */
-.roll { margin-top: 4px; padding: 4px 10px; border-radius: 6px; background: var(--roll-bg); border-left: 3px solid var(--line); font-size: .92em; display: inline-block; }
+.roll { max-width: 100%; overflow-wrap: anywhere; margin-top: 4px; padding: 4px 10px; border-radius: 6px; background: var(--roll-bg); border-left: 3px solid var(--line); font-size: .92em; display: inline-block; }
 .roll.success { border-left-color: #4a90d9; }
 .roll.crit { border-left-color: #e0b400; font-weight: 700; }
 .roll.failure { border-left-color: #999; }
@@ -239,7 +239,7 @@ input[type="text"], input[type="password"], input[type="search"], input[type="nu
 
 /* ===== 편집 화면 ===== */
 .wrap.wide { max-width: 1320px; }
-.editor { display: grid; grid-template-columns: 340px 1fr; gap: 16px; align-items: start; }
+.editor { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 16px; align-items: start; }
 .ed-side { position: sticky; top: 64px; max-height: calc(100vh - 80px); overflow: auto; padding: 14px 16px; }
 .ed-head { display: grid; gap: 6px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
 .ed-title { font-weight: 700; font-size: 17px; }
@@ -322,3 +322,25 @@ code { background: var(--roll-bg); padding: 0 4px; border-radius: 4px; }
 
 /* 업로드 화면 안내 상자 */
 .notice { padding: 12px 14px; margin: 6px 0 10px; border-radius: 8px; border-left: 3px solid var(--warn); background: color-mix(in srgb, var(--warn) 10%, var(--card)); font-size: 13px; line-height: 1.7; }
+
+/* 긴 링크·주사위 결과가 화면을 옆으로 밀어내지 않게 */
+.wrap > *, .ed-main, .log-card, .messages, .chunk, .blk, .msg, .msg-body { min-width: 0; }
+.log-card { overflow-x: clip; }
+.msg-head { min-width: 0; overflow-wrap: anywhere; }
+
+/* 캐릭터 메뉴 */
+.narr-cards { display: grid; gap: 8px; }
+.narr-card { display: grid; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--roll-bg); }
+.narr-card select { flex: 1; }
+.narr-title { font-size: 13px; }
+.wide-btn { width: 100%; margin-top: 8px; border-style: dashed; }
+.icon-btn { border: none; background: none; color: var(--muted); cursor: pointer; padding: 0 4px; font-size: 13px; }
+.icon-btn:hover { color: var(--accent); }
+.speaker { align-items: flex-start; padding: 8px; border: 1px solid var(--line); border-radius: 10px; }
+.speaker.off { opacity: .5; }
+.speaker > input.switch { margin-top: 4px; }
+.speaker-name { overflow-wrap: anywhere; }
+.speaker-avatar-slot { position: relative; cursor: pointer; flex: none; }
+.speaker-avatar-slot .plus { position: absolute; right: -4px; bottom: -4px; width: 18px; height: 18px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 12px; display: grid; place-items: center; }
+.color-fmt { position: relative; display: inline-flex; align-items: center; }
+.color-fmt input[type="color"] { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }

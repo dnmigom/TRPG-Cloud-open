@@ -6,9 +6,10 @@
 //   image    삽화                 { id, kind, src, width, unit }
 //   bgm      유튜브 BGM           { id, kind, url, title }
 //
-// log.speakers[이름]     { color, avatar, narrator }   등장인물 설정 (비어 있으면 원래 값)
-// log.tabSettings[탭]    { label, type, color, bold, italic, visible }
-// log.tabOptions         탭 종류별 { showName, mergeSpeaker, mergeTab }
+// log.speakers[이름]     { color, avatar, visible }  등장인물 설정 (비어 있으면 원래 값, visible:false면 출력에서 빠짐)
+// log.narrators          [{ name, style, split, inSecret }]  나레이션 캐릭터 (여러 명, 캐릭터마다 출력 방식)
+// log.tabSettings[탭]    { label, type, color, textColor, bold, italic, visible }
+// log.tabOptions         { showNameOn, 탭 종류별 showName, mergeSpeaker, mergeTab }
 // log.design             보기 설정
 
 export const TAB_TYPES = { main: '메인', chat: '잡담', info: '정보', secret: '비밀' };
@@ -37,9 +38,6 @@ export function defaultDesign(source = '') {
     avatarNoBg: false,             // 스탠딩 배경 숨김
     font: '',                      // '' = 기본 글꼴
     fontSize: 15,
-    narration: 'center',           // 나레이션: center(기본) | italic | paragraph
-    narrationSplit: false,         // 나레이션 문단 자동 나누기
-    narrationInSecret: false,      // 비밀 탭에도 나레이션 적용
     mergeConsecutive: false,       // (Roll20) 연속 메시지의 이름·아바타 반복 없애기
     mineGray: false,               // (Roll20) 내 메시지 색 통일
     tableFit: false,               // (Roll20) 표 너비 최적화
@@ -76,11 +74,21 @@ export function normalizeLog(log) {
   log.speakers ||= {};
   log.tabSettings ||= {};
   log.tabOptions = {
+    showNameOn: log.tabOptions?.showNameOn ?? true,
     showName: { ...DEFAULT_TAB_OPTIONS.showName, ...log.tabOptions?.showName },
     mergeSpeaker: { ...DEFAULT_TAB_OPTIONS.mergeSpeaker, ...log.tabOptions?.mergeSpeaker },
     mergeTab: { ...DEFAULT_TAB_OPTIONS.mergeTab, ...log.tabOptions?.mergeTab },
   };
+  // 예전 버전의 나레이션 설정(캐릭터별 체크 + 공통 출력 방식)을 나레이션 카드로 옮긴다.
+  if (!Array.isArray(log.narrators)) {
+    const old = log.design || {};
+    log.narrators = Object.entries(log.speakers).filter(([, sp]) => sp.narrator).map(([name]) => ({
+      name, style: old.narration || 'center', split: !!old.narrationSplit, inSecret: !!old.narrationInSecret,
+    }));
+  }
+  for (const sp of Object.values(log.speakers)) delete sp.narrator;
   log.design = { ...defaultDesign(log.source), ...log.design };
+  for (const k of ['narration', 'narrationSplit', 'narrationInSecret']) delete log.design[k];
   log.imageMap ||= {};
   log.imagePrivacy ||= {};
   log.failedImages ||= [];
@@ -90,9 +98,12 @@ export function normalizeLog(log) {
 export const nextId = (log) => log.messages.reduce((a, m) => Math.max(a, m.id), -1) + 1;
 export const indexOfId = (log, id) => log.messages.findIndex((m) => m.id === id);
 
+export const newNarrator = (name = '') => ({ name, style: 'center', split: false, inSecret: false });
+export const speakerVisible = (log, name) => log.speakers?.[name]?.visible !== false;
+
 export function tabSetting(log, tab) {
   return {
-    label: tab, type: guessTabType(tab), color: '', bold: false, italic: false, visible: true,
+    label: tab, type: guessTabType(tab), color: '', textColor: '', bold: false, italic: false, visible: true,
     ...(log.tabSettings?.[tab] || {}),
   };
 }
@@ -106,3 +117,11 @@ export function plainText(html) {
 
 // Roll20에서 숨김 처리된 메시지
 export const isRoll20Hidden = (m) => m.kind === 'message' && /This message has been hidden\.?/.test(plainText(m.text));
+
+// 캐릭터 이름 바꾸기: 모든 대사·설정·나레이션 카드에 함께 적용
+export function renameSpeaker(log, from, to) {
+  if (!to || from === to) return;
+  for (const m of log.messages) if (m.kind === 'message' && m.name === from) m.name = to;
+  if (log.speakers[from]) { log.speakers[to] = { ...log.speakers[from], ...(log.speakers[to] || {}) }; delete log.speakers[from]; }
+  for (const n of log.narrators) if (n.name === from) n.name = to;
+}
