@@ -9,7 +9,7 @@ import {
 import { parseLogFile, decodeBytes } from '../parsers/detect.js';
 import { sanitizeHTML, esc } from '../parsers/common.js';
 import {
-  normalizeLog, nextId, indexOfId, tabSetting, TAB_TYPES, FONTS, plainText, isRoll20Hidden, newNarrator, renameSpeaker, STATUSES, speakerVisible,
+  normalizeLog, readerTabs, nextId, indexOfId, tabSetting, TAB_TYPES, FONTS, plainText, isRoll20Hidden, newNarrator, renameSpeaker, STATUSES, speakerVisible,
 } from '../core/model.js';
 import {
   collectImageRefs, refKind, migrateImages, replaceWithFile, replaceWithUrl, retryImage, changePrivacy,
@@ -26,7 +26,7 @@ import { applyStoredCharacters, entryOf, originalKey } from '../core/characters.
 import { countInHtml, replaceInHtml, countInText, replaceInText, highlight } from '../core/replace.js';
 import { pickColor, colorButtonHtml } from '../core/colorpicker.js';
 import { campaignFieldHtml, bindCampaignField } from '../core/campaign.js';
-import { COVER_SHAPES, shapeOfImg, endStampHtml, STAMP_COLORS } from '../core/cover.js';
+import { COVER_SHAPES, shapeOfImg } from '../core/cover.js';
 import { tagColor } from '../core/listtools.js';
 
 setupPage('edit');
@@ -670,11 +670,11 @@ function cardPreviewHtml() {
     <div class="mini-poster${log.coverShape === 'landscape' ? ' land' : ''}">
       <div class="mini-img">${log.cover ? `<img ${imgSrcAttrs(log.cover)} alt="">` : `<div class="no-cover">${esc((log.title || '?').slice(0, 1))}</div>`}
         ${log.status ? `<div class="poster-status">${statusBadge(log.status)}</div>` : ''}
-        ${log.status === 'ended' ? endStampHtml(log.id, STAMP_COLORS[log.campaign ? campaignColors[log.campaign] ?? tagColor(log.campaign) : 8]) : ''}</div>
+      </div>
       <div class="mini-body">
+        ${log.campaign ? `<div class="card-rule">${esc(log.campaign)}</div>` : ''}
         <b>${esc(log.title)}</b>
         ${log.subtitle ? `<div class="subtitle">${esc(log.subtitle)}</div>` : ''}
-        ${log.campaign ? `<div class="meta">${esc(log.campaign)}</div>` : ''}
         ${log.gm || log.pl || dr ? `<dl class="card-info">
           ${log.gm ? `<dt>GM</dt><dd>${esc(log.gm)}</dd>` : ''}
           ${log.pl ? `<dt>PL</dt><dd>${esc(log.pl)}</dd>` : ''}
@@ -691,7 +691,7 @@ function panelBasic(box) {
       <div class="form">
         <label>제목 <input type="text" id="p-title" value="${esc(log.title)}"></label>
         <label>부제목 <small>(선택 · 제목 바로 아래에 작게 보여요)</small><input type="text" id="p-subtitle" value="${esc(log.subtitle)}" placeholder="비워 두면 표시하지 않아요"></label>
-        <label>분류</label>
+        <label>룰</label>
         <div id="p-campaign-wrap">${campaignFieldHtml(log.campaign || '', [...campaigns, log.campaign])}</div>
         <label>상태
           <select id="p-status"><option value="">표시 안 함</option>
@@ -730,7 +730,7 @@ function panelBasic(box) {
       <h4>📖 읽기 화면 필터 <small>체크한 탭·인물만 읽기 화면에 필터 버튼으로 나와요. 아무것도 체크하지 않으면 필터 줄이 보이지 않아요.</small></h4>
       <div class="rf-group" data-rf="tabs">
         <div class="row between"><b class="meta">탭</b><span><button class="btn small ghost" data-rf-all="tabs">모두</button><button class="btn small ghost" data-rf-none="tabs">해제</button></span></div>
-        <div class="rf-list">${log.tabs.map((t) => `<label class="chip-check"><input type="checkbox" value="${esc(t)}"${log.readerFilters.tabs.includes(t) ? ' checked' : ''}><span>${esc(tabSetting(log, t).label)}</span></label>`).join('')}</div>
+        <div class="rf-list">${readerTabs(log).map((t) => `<label class="chip-check"><input type="checkbox" value="${esc(t)}"${log.readerFilters.tabs.includes(t) ? ' checked' : ''}><span>${esc(tabSetting(log, t).label)}</span></label>`).join('')}</div>
       </div>
       <div class="rf-group" data-rf="people">
         <div class="row between"><b class="meta">인물</b><span><button class="btn small ghost" data-rf-all="people">모두</button><button class="btn small ghost" data-rf-none="people">해제</button></span></div>
@@ -791,7 +791,7 @@ function panelBasic(box) {
     if (a === 'auto') { const s = await shapeOfImg(box.querySelector('img.cover-thumb')); if (s) change(() => { log.coverShape = s; }, { all: true }); else toast('이미지를 아직 불러오지 못했어요.', true); }
   };
   // 읽기 화면 필터: 체크한 순서가 아니라 로그에 나오는 순서로 저장
-  const rfOrder = { tabs: () => log.tabs, people: () => speakerNames() };
+  const rfOrder = { tabs: () => readerTabs(log), people: () => speakerNames() };
   const rfSave = (k, set) => { log.readerFilters[k] = rfOrder[k]().filter((x) => set.has(x)); };
   box.querySelectorAll('.rf-group').forEach((g) => {
     const k = g.dataset.rf;
@@ -916,8 +916,8 @@ function panelTabs(box) {
 // ---------- 캐릭터 (발언자 · 스탠딩 · 이미지) ----------
 let charStore = {};        // 캐릭터 보관함 (열 때 불러옴)
 let storeDirty = false;    // 보관함에 저장할 변경이 있음
-let campaigns = [];        // 다른 로그에서 쓴 분류들
-let campaignColors = {};   // 목록 필터에서 정한 분류 색 (엔딩 도장 색)
+let campaigns = [];        // 다른 로그에서 쓴 룰들
+let campaignColors = {};   // 목록 필터에서 정한 룰 색 (읽기 화면 룰 표시 색)
 function speakerDefaults() {
   const map = {};
   for (const m of log.messages) {
@@ -1086,6 +1086,7 @@ function panelChars(box) {
   let names = Object.keys(defs);
   if (charSort === 'name') names = [...names].sort((a, b) => a.localeCompare(b, 'ko'));
   const narrNames = log.narrators.map((n) => n.name);
+  const chatNames = names.filter((x) => log.speakers[x]?.chat);
   const stored = Object.keys(charStore || {}).sort((a, b) => a.localeCompare(b, 'ko'));
   const counts = collectImageRefs(log);
   // 스탠딩이 아닌 이미지 (본문 이미지·삽화·대표 이미지)
@@ -1098,8 +1099,8 @@ function panelChars(box) {
   box.innerHTML = `
     ${failed ? `<div class="notice">⚠ 보관되지 않은 이미지가 ${failed}개 있어요. 아래 목록에서 <b>⚠ 보관 안 됨</b> 표시가 붙은 이미지를 파일로 채워 주세요.</div>` : ''}
     <h4>나레이션 캐릭터</h4>
-    <p class="hint">고른 캐릭터의 대사는 이름·스탠딩 없이 굵은 대사만 보여요. 여러 명을 고를 수 있고, 캐릭터마다 출력 방식을 따로 정할 수 있어요.
-    <b>나레이션 출력은 메인 탭에서만 적용</b>되고, 잡담·정보·비밀 탭에서는 보통 대사처럼 보여요.</p>
+    <p class="hint">고른 캐릭터의 대사는 이름·스탠딩 없이 가운데 정렬된 굵은 대사만 보여요. 여러 명을 고를 수 있고, 캐릭터마다 출력 방식을 따로 정할 수 있어요.<br>
+    ${isRoll20 ? '<b>Roll20 로그는 메인 탭에서만</b> 나레이션으로 보여요.' : '<b>정보(info) 탭을 뺀 모든 탭</b>에서 나레이션으로 보여요. 정보 탭에서는 보통 대사처럼 보여요.'}</p>
     <div class="narr-cards">${log.narrators.map((n, i) => `
       <div class="narr-card" data-i="${i}">
         <div class="row">
@@ -1112,16 +1113,30 @@ function panelChars(box) {
         </div>
         <div class="row"><span class="meta">출력 디자인</span>
           <div class="seg-btns">${NARR_STYLES.map(([k, l]) => `<button class="${n.style === k ? 'on' : ''}" data-style="${k}">${l}</button>`).join('')}</div></div>
-        <label class="check"><input type="checkbox" class="switch" data-n="bold"${n.bold !== false ? ' checked' : ''}> 모든 대사 굵게 <small class="meta">(어느 탭에서든)</small></label>
-        <label class="check"><input type="checkbox" class="switch" data-n="split"${n.split ? ' checked' : ''}> 나레이션 문단 자동 나누기</label>
+<label class="check"><input type="checkbox" class="switch" data-n="split"${n.split ? ' checked' : ''}> 나레이션 문단 자동 나누기</label>
       </div>`).join('')}</div>
     <button class="btn small wide-btn" id="p-addnarr">＋ 나레이션 캐릭터 추가</button>
+
+    <h4>잡담 캐릭터</h4>
+    <p class="hint">고른 캐릭터의 대사는 어느 탭에 있어도 코코포리아의 <b>other(잡담) 탭</b>에서 한 말과 똑같이 다뤄요.
+    스탠딩 없이 이름과 대사 한 줄로 보이고, 디자인 메뉴의 "잡담 색상을 회색으로 통일"도 적용돼요.
+    읽기 화면에서는 <b>other</b> 탭으로 묶여서, 기본 메뉴의 "읽기 화면 필터"에 other가 생겨요.</p>
+    <div class="narr-cards chat-cards">${chatNames.map((n, i) => `
+      <div class="narr-card" data-i="${i}">
+        <div class="row">
+          <b class="narr-title">잡담 캐릭터${chatNames.length > 1 ? ` (${i + 1})` : ''}</b>
+          <select data-c="name">
+            ${names.filter((x) => x === n || (!chatNames.includes(x) && !narrNames.includes(x))).map((x) => `<option value="${esc(x)}"${x === n ? ' selected' : ''}>${esc(x)}</option>`).join('')}
+          </select>
+          <button class="btn small ghost" data-c="remove" title="이 잡담 캐릭터 빼기">✕</button>
+        </div>
+      </div>`).join('')}</div>
+    <button class="btn small wide-btn" id="p-addchat">＋ 잡담 캐릭터 추가</button>
 
     <div class="row between"><h4>발언자 목록</h4>
       <button class="btn small ghost" id="p-sort">⇅ ${charSort === 'appear' ? '등장순' : '이름순'}</button></div>
     <p class="hint">토글을 끄면 그 캐릭터의 대사가 미리보기·읽기 화면·공유본에서 모두 빠져요(위쪽 "숨긴·끈 것만"을 켜면 다시 볼 수 있어요). <b>Alt+클릭</b>하면 그 캐릭터만 남기고, 다시 Alt+클릭하면 모두 켜져요.<br>
-    <b>💬 잡담</b>을 켠 캐릭터의 대사는 어느 탭에 있어도 잡담으로 다뤄요. Roll20처럼 잡담 탭이 없는 로그에서 "이 캐릭터로 잡담하기"로 정해 둔 캐릭터에 쓰세요.<br>
-    여기서 바꾼 <b>이름 색·스탠딩은 캐릭터 보관함에 자동으로 기록</b>되고(로그를 저장할 때 함께 저장), 같은 이름의 캐릭터가 나오는 로그에 자동으로 적용돼요.<br>
+여기서 바꾼 <b>이름 색·스탠딩은 캐릭터 보관함에 자동으로 기록</b>되고(로그를 저장할 때 함께 저장), 같은 이름의 캐릭터가 나오는 로그에 자동으로 적용돼요.<br>
     🔒 비공개 이미지는 이 보관함에서만 보이고 공유본에서는 빠져요.</p>
     <div class="row"><input type="text" id="p-newchar" placeholder="추가할 캐릭터 이름 입력…"><button class="btn small primary" id="p-addchar">＋ 추가</button></div>
     <div class="speakers">${names.map((name) => {
@@ -1136,7 +1151,7 @@ function panelChars(box) {
           <b class="speaker-name">${esc(name)}</b>
           <button class="icon-btn" data-sp="rename" title="이름 바꾸기 (모든 대사에 적용)">✎</button>
           ${narrNames.includes(name) ? '<span class="badge">나레이션</span>' : ''}
-          <label class="chat-toggle${sp.chat ? ' on' : ''}" title="이 캐릭터의 대사를 코코포리아의 잡담 탭처럼 다뤄요 (스탠딩 없이 이름과 대사 한 줄, 잡담 회색 등)"><input type="checkbox" data-sp="chat"${sp.chat ? ' checked' : ''}> 💬 잡담</label>
+          ${sp.chat ? '<span class="badge">잡담</span>' : ''}
           ${charStore?.[name] ? '<span class="badge share" title="캐릭터 보관함에 있어요">📦</span>' : ''}
           <span class="meta">${df.count}개</span>
         </div>
@@ -1179,7 +1194,7 @@ function panelChars(box) {
       const i = Number(e.target.closest('.narr-card').dataset.i);
       const k = e.target.dataset.n;
       if (k === 'name') change(() => { log.narrators[i].name = e.target.value; }, { all: true });
-      if (k === 'split' || k === 'bold') change(() => { log.narrators[i][k] = e.target.checked; });
+      if (k === 'split') change(() => { log.narrators[i][k] = e.target.checked; });
     };
     cards.onclick = (e) => {
       const card = e.target.closest('.narr-card');
@@ -1189,6 +1204,25 @@ function panelChars(box) {
       if (e.target.dataset.n === 'remove') change(() => { log.narrators.splice(i, 1); }, { all: true });
     };
     box.querySelector('#p-addnarr').onclick = () => change(() => { log.narrators.push(newNarrator()); }, { all: true });
+  }
+  // ----- 잡담 캐릭터 -----
+  const chatCards = box.querySelector('.chat-cards');
+  if (chatCards) {
+    chatCards.onchange = (e) => {
+      if (e.target.dataset.c !== 'name') return;
+      const old = chatNames[Number(e.target.closest('.narr-card').dataset.i)];
+      change(() => { delete spOf(old).chat; spOf(e.target.value).chat = true; }, { all: true });
+    };
+    chatCards.onclick = (e) => {
+      if (e.target.dataset.c !== 'remove') return;
+      const old = chatNames[Number(e.target.closest('.narr-card').dataset.i)];
+      change(() => { delete spOf(old).chat; }, { all: true });
+    };
+    box.querySelector('#p-addchat').onclick = () => {
+      const next = names.find((x) => !chatNames.includes(x) && !narrNames.includes(x));
+      if (!next) return toast('더 고를 캐릭터가 없어요.', true);
+      change(() => { spOf(next).chat = true; }, { all: true });
+    };
   }
 
   // ----- 발언자 목록 -----
@@ -1242,8 +1276,7 @@ function panelChars(box) {
     if (!row || !k) return;
     const name = row.dataset.name;
     if (k === 'visible') change(() => { spOf(name).visible = e.target.checked; }, { all: true });
-    if (k === 'chat') change(() => { if (e.target.checked) spOf(name).chat = true; else delete spOf(name).chat; }, { all: true });
-    if (k === 'color') change(() => { spOf(name).color = e.target.value; recordColor(name, e.target.value); }, { all: true });
+if (k === 'color') change(() => { spOf(name).color = e.target.value; recordColor(name, e.target.value); }, { all: true });
     if (k === 'avatar') change(() => { spOf(name).avatar = e.target.value.trim(); recordAvatar(name, e.target.value.trim()); }, { all: true });
     if (k === 'file' && e.target.files[0]) {
       const file = e.target.files[0];
@@ -1475,6 +1508,9 @@ function panelBulk(box) {
 // ================= 이미지 =================
 const KIND_LABEL = { public: '공개', private: '🔒 비공개', external: '⚠ 보관 안 됨', embedded: '⚠ 보관 안 됨' };
 
+// 목록 필터에서 정한 이 로그의 룰 색 (0~8)
+const ruleColor = () => (log.campaign ? campaignColors[log.campaign] ?? tagColor(log.campaign) : null);
+
 // 이미지 파일이 이미 올라간 작업은 로그도 바로 저장
 async function runAndSave(label, fn) {
   snapshot();
@@ -1536,6 +1572,7 @@ async function save() {
   const ok = await busy(async (p) => {
     p('저장하는 중…');
     log.messages.forEach((m) => { if (m.kind === 'message') m.text = sanitizeHTML(m.text); });
+    log.campaignColor = ruleColor();   // 공유본·읽기 화면에서 쓸 룰 색
     await saveLog(log, '로그 편집');
     if (storeDirty) { p('캐릭터 보관함 저장 중…'); await saveCharacters(charStore); storeDirty = false; }
     return true;

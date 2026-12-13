@@ -60,6 +60,7 @@ export function buildSharedCopy(log) {
     title: log.title,
     subtitle: log.subtitle || '',
     campaign: log.campaign || '',
+    campaignColor: log.campaignColor ?? null,
     gm: log.gm || '', pl: log.pl || '', startDate: log.startDate || '', endDate: log.endDate || '', status: log.status || '',
     cover: safeRef(log.cover || ''),
     source: log.source,

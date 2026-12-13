@@ -7,7 +7,6 @@ import { esc, statusBadge, dateRange, imgSrcAttrs } from '../core/render.js';
 import { resolvePrivateImages } from '../core/private-images.js';
 import { $, setupPage, openSheet, params, toast } from '../core/ui.js';
 import { createListTools } from '../core/listtools.js';
-import { endStampHtml, STAMP_COLORS } from '../core/cover.js';
 import { loadSettings, saveSettings } from '../core/store.js';
 import { mountUpload } from './upload-view.js';
 
@@ -56,9 +55,6 @@ const byEnd = (dir) => (x, y) => {
   return (x.endDate || x.startDate || '').localeCompare(y.endDate || y.startDate || '') * dir;
 };
 
-// 엔딩 도장 색 = 필터에서 정한 그 분류의 색
-let stampColor = () => STAMP_COLORS[8];
-const stamp = (e) => (e.status === 'ended' ? endStampHtml(e.id, stampColor(e)) : '');
 const coverHtml = (e) => (e.cover ? `<img ${imgSrcAttrs(e.cover)} alt="" loading="lazy">` : `<div class="no-cover">${esc((e.title || '?').slice(0, 1))}</div>`);
 
 function posterCard(e) {
@@ -68,12 +64,11 @@ function posterCard(e) {
       <a class="poster-img" href="${href}">
         ${coverHtml(e)}
         ${e.status ? `<div class="poster-status">${statusBadge(e.status)}</div>` : ''}
-        ${stamp(e)}
       </a>
       <div class="poster-body">
+        ${e.campaign ? `<div class="card-rule">${esc(e.campaign)}</div>` : ''}
         <a class="card-title" href="${href}">${esc(e.title)}</a>
         ${e.subtitle ? `<div class="subtitle">${esc(e.subtitle)}</div>` : ''}
-        ${e.campaign ? `<div class="meta">${esc(e.campaign)}</div>` : ''}
         <dl class="card-info">
           ${e.gm ? `<dt>GM</dt><dd>${esc(e.gm)}</dd>` : ''}
           ${e.pl ? `<dt>PL</dt><dd>${esc(e.pl)}</dd>` : ''}
@@ -90,20 +85,19 @@ function posterCard(e) {
 function ticketCard(e) {
   const href = `read.html?id=${encodeURIComponent(e.id)}`;
   const dr = dateRange(e.startDate, e.endDate);
-  // 점선 왼쪽: 가로로 긴 대표 이미지 / 오른쪽: 제목 → 부제목 → 분류 → GM → PL, 맨 아래 날짜
+  // 점선 왼쪽: 가로로 긴 대표 이미지 / 오른쪽: 룰 → 제목 → 부제목 → GM → PL, 맨 아래 날짜
   return `
     <article class="ticket">
       <a class="ticket-img" href="${href}">
         ${coverHtml(e)}
         ${e.status ? `<div class="ticket-status">${statusBadge(e.status)}</div>` : ''}
-        ${stamp(e)}
       </a>
       <div class="ticket-info">
+        ${e.campaign ? `<div class="card-rule">${esc(e.campaign)}</div>` : ''}
         <a class="card-title" href="${href}">${esc(e.title)}</a>
         ${e.subtitle ? `<div class="subtitle">${esc(e.subtitle)}</div>` : ''}
         <dl class="card-info">
-          ${e.campaign ? `<dt>분류</dt><dd>${esc(e.campaign)}</dd>` : ''}
-          ${e.gm ? `<dt>GM</dt><dd>${esc(e.gm)}</dd>` : ''}
+${e.gm ? `<dt>GM</dt><dd>${esc(e.gm)}</dd>` : ''}
           ${e.pl ? `<dt>PL</dt><dd>${esc(e.pl)}</dd>` : ''}
         </dl>
         <div class="ticket-foot">
@@ -144,7 +138,7 @@ async function load() {
     extra: `<div class="seg-btns" id="view"><button data-v="poster">🖼 포스터형</button><button data-v="ticket">🎫 티켓형</button></div>`,
     search: (e) => [e.title, e.subtitle, e.campaign, e.gm, e.pl].join(' '),
     fields: [
-      { key: 'campaign', label: '분류', icon: '📁', values: (e) => [e.campaign] },
+      { key: 'campaign', label: '룰', icon: '📁', values: (e) => [e.campaign] },
       { key: 'status', label: '상태', icon: '◌', values: (e) => [e.status], name: (v) => STATUSES[v] || v, color: (v) => STATUS_COLOR[v] ?? 0, order: Object.keys(STATUSES) },
       { key: 'gm', label: 'GM', icon: '🎲', values: (e) => splitNames(e.gm) },
       { key: 'pl', label: 'PL', icon: '👥', values: (e) => splitNames(e.pl) },
@@ -163,10 +157,6 @@ async function load() {
     onChange: () => draw(),
   });
   tools.setItems(list);
-  stampColor = (e) => {
-    const c = e.campaign ? tools.optionColor('campaign', e.campaign) : 8;
-    return STAMP_COLORS[Number.isInteger(c) ? c : 8];
-  };
 
   function draw() {
     app.querySelectorAll('#view button').forEach((b) => b.classList.toggle('on', b.dataset.v === view));

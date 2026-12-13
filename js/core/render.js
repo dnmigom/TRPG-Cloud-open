@@ -2,7 +2,7 @@
 import { esc } from '../parsers/common.js';
 import { PRIVATE_PREFIX, EMBED_PREFIX } from './images.js';
 import { LOCK_SRC, MISSING_SRC, resolvePrivateImages } from './private-images.js';
-import { tabSetting, TAB_TYPES, speakerVisible, FONTS, STATUSES, msgTabType, tabKey } from './model.js';
+import { tabSetting, TAB_TYPES, speakerVisible, FONTS, STATUSES, msgTabType, tabKey, effTab } from './model.js';
 
 export { esc };
 
@@ -103,7 +103,7 @@ export function applyDesign(box, log, readerTheme) {
 }
 
 // 읽기 화면·공유본에 나오는 블록 (숨긴 메시지·끈 탭 제외)
-export const isOff = (log, m) => m.kind === 'message' && (m.hidden || !tabSetting(log, m.tab).visible || !speakerVisible(log, m.name));
+export const isOff = (log, m) => m.kind === 'message' && (m.hidden || !tabSetting(log, effTab(log, m)).visible || !speakerVisible(log, m.name));
 export function visibleBlocks(log) {
   return log.messages.filter((m) => !isOff(log, m));
 }
@@ -114,7 +114,10 @@ export function narratorOf(log, m) {
   if (!m.name) return null;
   const n = (log.narrators || []).find((x) => x.name === m.name);
   if (!n) return null;
-  return msgTabType(log, m) === 'main' ? n : null;   // 나레이션 출력(가운데 정렬 등)은 메인 탭에서만
+  const type = msgTabType(log, m);
+  // 코코포리아: 정보(info) 탭을 뺀 모든 탭에서 나레이션 / Roll20: 메인 탭에서만
+  if (log.source?.startsWith('roll20')) return type === 'main' ? n : null;
+  return type === 'info' ? null : n;
 }
 export const isNarrator = (log, m) => !!narratorOf(log, m);
 
@@ -181,16 +184,14 @@ function rollHtml(roll, color) {
 function messageHtml(log, d, { theme, embedded }) {
   const { m } = d;
   if (m.type === 'system') return systemHtml(log, m, theme);
-  const ts = { ...tabSetting(log, m.tab), type: msgTabType(log, m) };
+  const ts = { ...tabSetting(log, effTab(log, m)), type: msgTabType(log, m) };
   const narr = narratorOf(log, m);
-  // 나레이션 캐릭터의 대사는 어느 탭에서든 굵게 (나레이션 카드에서 끌 수 있어요)
-  const narrBold = !!m.name && (log.narrators || []).some((n) => n.name === m.name && n.bold !== false);
   const desc = m.type === 'desc';
   const showHead = !d.cont && !narr && !desc;
   const avatar = avatarOf(log, m);
   const tabLabel = log.tabOptions.showNameOn && log.tabOptions.showName[ts.type] && !d.joinPrev && !narr && !d.cont
     ? `<span class="msg-tab">${esc(ts.label)}</span>` : '';
-  const textStyle = [ts.bold || narrBold ? 'font-weight:700' : '', ts.italic ? 'font-style:italic' : '', ts.textColor ? `color:${readableColor(ts.textColor, theme)}` : ''].filter(Boolean).join(';');
+  const textStyle = [ts.bold ? 'font-weight:700' : '', ts.italic ? 'font-style:italic' : '', ts.textColor ? `color:${readableColor(ts.textColor, theme)}` : ''].filter(Boolean).join(';');
   const cls = [
     'msg', `type-${m.type}`, `tabtype-${ts.type}`,
     d.cont && 'cont', d.joinPrev && 'join-prev', m.mine && 'mine', isOff(log, m) && 'is-hidden',

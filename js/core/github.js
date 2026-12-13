@@ -78,14 +78,23 @@ export async function readJSON(repo, path, fallback) {
 // ---------- 쓰기: 여러 파일을 커밋 하나로 ----------
 // files: [{ path, content: string | ArrayBuffer | Uint8Array }] 또는 [{ path, delete: true }]
 // 반환: 새 커밋 SHA
-export async function commitFiles(repo, files, message) {
-  if (!files.length) return null;
+// 같은 저장소에 쓰는 일은 한 번에 하나씩 (동시에 쓰면 서로 엇갈려 422 오류가 나요)
+const commitQueue = {};
+// 이 화면에서 마지막으로 만든 커밋: GitHub가 방금 쓴 직후 잠깐 예전 값을 돌려줄 때를 알아채려고
+const lastCommit = {};
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+export function commitFiles(repo, files, message) {
+  if (!files.length) return Promise.resolve(null);
+  const run = (commitQueue[repo] || Promise.resolve()).catch(() => {}).then(() => commitNow(repo, files, message));
+  commitQueue[repo] = run;
+  return run;
+}
+
+async function commitNow(repo, files, message) {
   if (!getToken()) throw fail('저장하려면 먼저 설정에서 GitHub 토큰을 입력해 주세요.', 401);
 
-  const ref = await (await api(`${base(repo)}/git/ref/heads/${CONFIG.BRANCH}`)).json();
-  const parentSha = ref.object.sha;
-  const parent = await (await api(`${base(repo)}/git/commits/${parentSha}`)).json();
-
+  // 파일 내용(blob)은 한 번만 올리고, 커밋이 엇갈리면 그 위에서 다시 시도한다
   const tree = [];
   for (const f of files) {
     if (f.delete) {
@@ -99,19 +108,39 @@ export async function commitFiles(repo, files, message) {
     tree.push({ path: f.path, mode: '100644', type: 'blob', sha: blob.sha });
   }
 
-  const newTree = await (await api(`${base(repo)}/git/trees`, {
-    method: 'POST',
-    body: { base_tree: parent.tree.sha, tree },
-  })).json();
-  const commit = await (await api(`${base(repo)}/git/commits`, {
-    method: 'POST',
-    body: { message, tree: newTree.sha, parents: [parentSha] },
-  })).json();
-  await api(`${base(repo)}/git/refs/heads/${CONFIG.BRANCH}`, {
-    method: 'PATCH',
-    body: { sha: commit.sha },
-  });
-  return commit.sha;
+  const TRIES = 5;
+  for (let attempt = 1; ; attempt++) {
+    const ref = await (await api(`${base(repo)}/git/ref/heads/${CONFIG.BRANCH}?t=${Date.now()}`)).json();
+    let parentSha = ref.object.sha;
+    // 방금 이 화면에서 만든 커밋의 "부모"가 돌아왔다면 GitHub가 아직 예전 값을 보여 주는 것 → 방금 만든 커밋을 부모로
+    if (lastCommit[repo] && lastCommit[repo].parent === parentSha) parentSha = lastCommit[repo].sha;
+    try {
+      const parent = await (await api(`${base(repo)}/git/commits/${parentSha}`)).json();
+      const newTree = await (await api(`${base(repo)}/git/trees`, {
+        method: 'POST',
+        body: { base_tree: parent.tree.sha, tree },
+      })).json();
+      const commit = await (await api(`${base(repo)}/git/commits`, {
+        method: 'POST',
+        body: { message, tree: newTree.sha, parents: [parentSha] },
+      })).json();
+      await api(`${base(repo)}/git/refs/heads/${CONFIG.BRANCH}`, {
+        method: 'PATCH',
+        body: { sha: commit.sha },
+      });
+      lastCommit[repo] = { sha: commit.sha, parent: parentSha };
+      return commit.sha;
+    } catch (e) {
+      // 다른 곳(다른 탭·기기, 또는 막 끝난 저장)이 먼저 커밋했을 때: 최신 상태 위에서 다시
+      const raced = e.status === 422 && /fast.?forward|not found|reference/i.test(e.message);
+      if (!raced || attempt >= TRIES) {
+        if (raced) throw fail('다른 저장과 겹쳐서 저장하지 못했어요. 잠시 뒤에 다시 시도해 주세요.', 422);
+        throw e;
+      }
+      lastCommit[repo] = null;   // 짐작이 틀렸을 수 있으니 다음에는 GitHub가 알려 준 값을 그대로
+      await sleep(400 * attempt + Math.random() * 300);
+    }
+  }
 }
 
 // ---------- 저장소 안 파일 목록 ----------

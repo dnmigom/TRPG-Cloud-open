@@ -809,3 +809,22 @@ html.sheet-open { overflow: hidden; }
 .end-stamp { mix-blend-mode: normal; background: color-mix(in srgb, #fff 80%, transparent); }
 .end-stamp b { font-size: calc(var(--size) * .25); }
 [data-theme="dark"] .end-stamp { background: color-mix(in srgb, #fff 80%, transparent); }
+/* 나레이션 대사는 항상 굵게 */
+.msg.narr .msg-text { font-weight: 700; }
+/* 카드 맨 위의 룰 이름 */
+.card-rule { font-size: .85em; font-weight: 700; color: var(--accent); letter-spacing: .02em; overflow-wrap: anywhere; }
+
+/* 읽기 화면: 대표 이미지는 맨 위에 따로, 잘리지 않게 */
+.reader-cover-top { margin: 0 0 16px; display: grid; place-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.reader-cover-top img { display: block; max-width: 100%; max-height: 78vh; width: auto; height: auto; object-fit: contain; }
+.reader-cover-top.land img { width: 100%; max-height: 82vh; }
+.rule-tag { font-weight: 700; font-size: 12px; }
+/* 읽기 화면 탭 필터: 탭 메뉴에서 정한 탭 색으로 */
+.chip-check.tinted span { border-color: color-mix(in srgb, var(--chip-c) 55%, var(--line)); color: var(--muted); }
+.chip-check.tinted input:checked + span { background: color-mix(in srgb, var(--chip-c) 22%, var(--card)); border-color: var(--chip-c);
+  color: color-mix(in srgb, var(--chip-c) 70%, var(--text)); }
+/* 잡담: 대사 아래 빈 줄 없애기 (이름 칸이 여러 줄을 차지하지 않게) */
+.msg.tabtype-chat .msg-body { row-gap: 0; align-items: start; }
+.msg.tabtype-chat .msg-body > .msg-head { grid-row: 1; align-self: start; margin: 0; }
+.msg.tabtype-chat .msg-body > .msg-text { grid-row: 1; margin: 0; }
+.msg.tabtype-chat .msg-body > .roll { grid-row: 2; }

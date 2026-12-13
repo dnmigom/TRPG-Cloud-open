@@ -8,7 +8,7 @@ import { applyStoredCharacters } from '../core/characters.js';
 import { renderBlock, decorate, applyDesign, esc } from '../core/render.js';
 import { MISSING_SRC } from '../core/private-images.js';
 import { $, toast, busy, getTheme } from '../core/ui.js';
-import { STATUSES, tabSetting } from '../core/model.js';
+import { STATUSES, tabSetting, readerTabs } from '../core/model.js';
 import { campaignFieldHtml, bindCampaignField } from '../core/campaign.js';
 import { shapeOfFile, shapeOfUrl } from '../core/cover.js';
 import { removeImage } from '../core/images.js';
@@ -25,7 +25,7 @@ export function mountUpload(app) {
         <label>로그 파일 <input type="file" id="file" accept=".html,.htm,.json"></label>
         <label>제목 <input type="text" id="title" placeholder="비워 두면 파일 이름을 써요"></label>
         <label>부제목 <small>(선택 · 제목 바로 아래에 작게 보여요)</small><input type="text" id="subtitle" placeholder="비워 두면 표시하지 않아요"></label>
-        <label>분류</label>
+        <label>룰</label>
         <div id="campaign-wrap">${campaignFieldHtml('', [])}</div>
       </div>
       <details class="pre-info">
@@ -172,7 +172,7 @@ export function mountUpload(app) {
 
       <h3>📖 읽기 화면 필터 <small>— 체크한 탭·인물만 읽기 화면에 필터 버튼으로 나와요 (선택)</small></h3>
       <div class="rf-group" data-rf="tabs"><b class="meta">탭</b>
-        <div class="rf-list">${log.tabs.map((t) => `<label class="chip-check"><input type="checkbox" value="${esc(t)}"${state.rf.tabs.has(t) ? ' checked' : ''}><span>${esc(tabSetting(log, t).label)}</span></label>`).join('')}</div></div>
+        <div class="rf-list">${readerTabs(log).map((t) => `<label class="chip-check"><input type="checkbox" value="${esc(t)}"${state.rf.tabs.has(t) ? ' checked' : ''}><span>${esc(tabSetting(log, t).label)}</span></label>`).join('')}</div></div>
       <div class="rf-group" data-rf="people"><b class="meta">인물</b>
         <div class="rf-list">${names.map((n) => `<label class="chip-check"><input type="checkbox" value="${esc(n)}"${state.rf.people.has(n) ? ' checked' : ''}><span>${esc(n)}</span></label>`).join('')}</div></div>
 
@@ -240,7 +240,7 @@ export function mountUpload(app) {
         endDate: $('#end').value,
         cover: $('#cover-url').value.trim(),
         readerFilters: {
-          tabs: log.tabs.filter((t) => state.rf.tabs.has(t)),
+          tabs: readerTabs(log).filter((t) => state.rf.tabs.has(t)),
           people: [...new Set(log.messages.map((m) => m.name).filter(Boolean))].filter((n) => state.rf.people.has(n)),
         },
         originalName: file.name,

@@ -105,8 +105,7 @@ export function normalizeLog(log) {
     }));
   }
   for (const sp of Object.values(log.speakers)) delete sp.narrator;
-  for (const n of log.narrators) n.bold ??= true;   // 나레이션 캐릭터의 대사는 기본으로 굵게
-  log.design = { ...defaultDesign(log.source), ...log.design };
+log.design = { ...defaultDesign(log.source), ...log.design };
   for (const k of ['narration', 'narrationSplit', 'narrationInSecret']) delete log.design[k];
   log.imageMap ||= {};
   log.imagePrivacy ||= {};
@@ -119,7 +118,7 @@ export function normalizeLog(log) {
 export const nextId = (log) => log.messages.reduce((a, m) => Math.max(a, m.id), -1) + 1;
 export const indexOfId = (log, id) => log.messages.findIndex((m) => m.id === id);
 
-export const newNarrator = (name = '') => ({ name, style: 'center', split: false, inSecret: false, bold: true });
+export const newNarrator = (name = '') => ({ name, style: 'center', split: false, inSecret: false });
 export const speakerVisible = (log, name) => log.speakers?.[name]?.visible !== false;
 
 // 이 대사를 어떤 종류의 탭으로 다룰지: "잡담 캐릭터"로 정한 캐릭터의 대사는 어느 탭에 있어도 잡담
@@ -127,8 +126,16 @@ export const isChatSpeaker = (log, name) => !!name && !!log.speakers?.[name]?.ch
 export function msgTabType(log, m) {
   return isChatSpeaker(log, m.name) ? 'chat' : tabSetting(log, m.tab).type;
 }
-// 탭이 바뀌었는지 볼 때 쓰는 열쇠 (잡담 캐릭터의 대사는 따로 묶음)
-export const tabKey = (log, m) => (isChatSpeaker(log, m.name) ? `${m.tab}\u0000chat` : m.tab);
+// 잡담 캐릭터의 대사는 코코포리아처럼 "other" 탭으로 묶는다 (읽기 화면 탭 필터·탭 이름표·구분선)
+export const CHAT_TAB = 'other';
+export const effTab = (log, m) => (isChatSpeaker(log, m.name) ? CHAT_TAB : m.tab);
+export const tabKey = effTab;
+// 읽기 화면 필터에 고를 수 있는 탭: 로그의 탭 + (잡담 캐릭터가 있으면) other
+export function readerTabs(log) {
+  const tabs = [...log.tabs];
+  if (!tabs.includes(CHAT_TAB) && Object.values(log.speakers || {}).some((s) => s.chat)) tabs.push(CHAT_TAB);
+  return tabs;
+}
 
 export function tabSetting(log, tab) {
   return {

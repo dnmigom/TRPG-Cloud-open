@@ -1,8 +1,9 @@
 // 읽기 화면: read.html?id=… (내 보관함) 또는 read.html?share=…#k=… (공유 링크)
 import { CONFIG } from '../../config.js';
-import { loadLog } from '../core/store.js';
+import { loadLog, loadSettings } from '../core/store.js';
 import { loadShared } from '../core/share.js';
-import { tabSetting } from '../core/model.js';
+import { tabSetting, effTab } from '../core/model.js';
+import { tagColor } from '../core/listtools.js';
 import {
   renderBlock, renderList, decorate, applyDesign, setLogFont, visibleBlocks, setupBgmPlayer, statusBadge, infoHtml, imgSrcAttrs, esc,
 } from '../core/render.js';
@@ -42,9 +43,14 @@ async function init() {
     app.innerHTML = `<section class="card"><p>${esc(e.message)}</p></section>`;
     return;
   }
+  // 룰 색: 내 보관함이면 목록 필터에서 정한 색, 공유 링크면 저장해 둔 색
+  ruleColor = log.campaignColor ?? (log.campaign ? tagColor(log.campaign) : 0);
+  if (!shareId && log.campaign) {
+    try { ruleColor = (await loadSettings())?.filterMeta?.list?.campaign?.colors?.[log.campaign] ?? ruleColor; } catch { /* 무시 */ }
+  }
   blocks = visibleBlocks(log);
   // 편집기의 [기본] → "읽기 화면 필터"에서 고른 탭·인물만 필터 버튼으로 보여 준다.
-  const presentTabs = new Set(blocks.filter((m) => m.kind === 'message').map((m) => m.tab));
+  const presentTabs = new Set(blocks.filter((m) => m.kind === 'message').map((m) => effTab(log, m)));
   const presentNames = new Set(blocks.filter((m) => m.kind === 'message').map((m) => m.name).filter(Boolean));
   allTabs = log.readerFilters.tabs.filter((t) => presentTabs.has(t) && tabSetting(log, t).visible);
   allNames = log.readerFilters.people.filter((n) => presentNames.has(n));
@@ -55,24 +61,25 @@ async function init() {
   draw();
 }
 
-const checks = (kind, items, label) => items.map((v) => `
-  <label class="chip-check"><input type="checkbox" data-kind="${kind}" value="${esc(v)}" checked><span>${esc(label(v))}</span></label>`).join('');
+let ruleColor = 0;
+const checks = (kind, items, label, color) => items.map((v) => `
+  <label class="chip-check${color ? ' tinted' : ''}"${color ? ` style="--chip-c:${esc(color(v))}"` : ''}><input type="checkbox" data-kind="${kind}" value="${esc(v)}" checked><span>${esc(label(v))}</span></label>`).join('');
 
 function layout() {
   const sections = blocks.filter((m) => m.kind === 'section');
   const info = infoHtml(log);
   app.innerHTML = `
+    ${log.cover ? `<figure class="reader-cover-top${log.coverShape === 'landscape' ? ' land' : ''}"><img ${imgSrcAttrs(log.cover)} alt="대표 이미지"></figure>` : ''}
     <section class="card reader-head">
-      ${log.cover ? `<img class="reader-cover" ${imgSrcAttrs(log.cover)} alt="">` : ''}
       <div class="reader-title">
-        <div class="meta">${statusBadge(log.status)}${log.campaign ? `<span class="badge">${esc(log.campaign)}</span>` : ''}<span>${esc(log.sourceLabel || '')}</span></div>
+        <div class="meta">${statusBadge(log.status)}${log.campaign ? `<span class="lt-tag t${ruleColor} rule-tag">${esc(log.campaign)}</span>` : ''}<span>${esc(log.sourceLabel || '')}</span></div>
         <h1>${esc(log.title)}</h1>
         ${log.subtitle ? `<div class="subtitle">${esc(log.subtitle)}</div>` : ''}
         ${info ? `<div class="info-line">${info}</div>` : ''}
       </div>
       <div class="filters-box">
         ${allTabs.length ? `<div class="filter-row"><span class="filter-label">탭</span>
-          <button class="btn small ghost" data-all="tab">전체</button>${checks('tab', allTabs, (t) => tabSetting(log, t).label)}</div>` : ''}
+          <button class="btn small ghost" data-all="tab">전체</button>${checks('tab', allTabs, (t) => tabSetting(log, t).label, (t) => tabSetting(log, t).color || 'var(--accent)')}</div>` : ''}
         ${allNames.length ? `<div class="filter-row"><span class="filter-label">인물</span>
           <button class="btn small ghost" data-all="who">전체</button>${checks('who', allNames, (n) => n)}</div>` : ''}
         <div class="filter-row">
@@ -90,6 +97,7 @@ function layout() {
       <ol class="toc-list">${sections.map((s) => `<li><a href="#sec-${s.id}" data-sec="${s.id}">${esc(s.title || '섹션')}</a></li>`).join('')}</ol></div>` : ''}
     <button id="to-top" class="btn to-top" title="맨 위로">↑</button>`;
   resolvePrivateImages(app.querySelector('.reader-head'));
+  if (app.querySelector('.reader-cover-top')) resolvePrivateImages(app.querySelector('.reader-cover-top'));
 
   const head = app.querySelector('.filters-box');
   head.addEventListener('change', (e) => {
@@ -132,7 +140,8 @@ function draw() {
   const items = blocks.filter((m) => {
     if (m.kind !== 'message') return !filtering || m.kind === 'section';
     // 필터 버튼이 있는 탭·인물만 거른다. 버튼이 없는 탭·인물의 대사는 항상 보인다.
-    if (allTabs.includes(m.tab) && !picked.tab.has(m.tab)) return false;
+    const t = effTab(log, m);   // 잡담 캐릭터의 대사는 other 탭으로
+    if (allTabs.includes(t) && !picked.tab.has(t)) return false;
     if (m.name && allNames.includes(m.name) && !picked.who.has(m.name)) return false;
     return true;
   });
