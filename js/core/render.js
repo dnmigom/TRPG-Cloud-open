@@ -114,10 +114,8 @@ export function narratorOf(log, m) {
   if (!m.name) return null;
   const n = (log.narrators || []).find((x) => x.name === m.name);
   if (!n) return null;
-  const type = msgTabType(log, m);
-  // 코코포리아: 정보(info) 탭을 뺀 모든 탭에서 나레이션 / Roll20: 메인 탭에서만
-  if (log.source?.startsWith('roll20')) return type === 'main' ? n : null;
-  return type === 'info' ? null : n;
+  // 나레이션 출력은 메인 탭에서만 (other·정보·비밀 탭에서는 보통 대사처럼 이름과 함께)
+  return msgTabType(log, m) === 'main' ? n : null;
 }
 export const isNarrator = (log, m) => !!narratorOf(log, m);
 
@@ -177,6 +175,7 @@ function timeText(m) {
 function rollHtml(roll, color) {
   if (!roll) return '';
   const cls = roll.critical ? 'crit' : roll.fumble ? 'fumble' : roll.success ? 'success' : roll.failure ? 'failure' : '';
+  // 명령어 태그는 대사 아래 별도의 줄로
   return `<div class="roll ${cls}"${color ? ` style="--roll-c:${color}"` : ''}>${roll.secret ? '<span class="roll-secret">비밀</span>' : ''}`
     + `<span class="roll-result">${esc(roll.result).replace(/\n/g, '<br>')}</span></div>`;
 }
@@ -201,7 +200,7 @@ function messageHtml(log, d, { theme, embedded }) {
   // 잡담에서 같은 사람이 이어서 말할 때: 안 보이는 이름 자리를 두어 첫 대사의 글 시작 위치에 맞춘다
   const ghostLabel = chat && d.cont && log.tabOptions.showNameOn && log.tabOptions.showName[ts.type] ? `<span class="msg-tab">${esc(ts.label)}</span>` : '';
   const avatarHtml = narr || desc || chat ? ''
-    : showHead && avatar ? `<img class="msg-avatar" ${imgSrcAttrs(avatar, embedded)} alt="" loading="lazy">`
+    : showHead && avatar && !imgSrcAttrs(avatar, embedded).includes(MISSING_SRC) ? `<img class="msg-avatar" ${imgSrcAttrs(avatar, embedded)} alt="" loading="lazy">`
     : '<div class="msg-avatar empty"></div>';
   return `
     <article class="${cls}" style="--tab-color:${esc(ts.color || 'var(--accent)')}">

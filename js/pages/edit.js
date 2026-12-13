@@ -9,7 +9,7 @@ import {
 import { parseLogFile, decodeBytes } from '../parsers/detect.js';
 import { sanitizeHTML, esc } from '../parsers/common.js';
 import {
-  normalizeLog, readerTabs, nextId, indexOfId, tabSetting, TAB_TYPES, FONTS, plainText, isRoll20Hidden, newNarrator, renameSpeaker, STATUSES, speakerVisible,
+  normalizeLog, readerTabs, effTab, CHAT_TAB, nextId, indexOfId, tabSetting, TAB_TYPES, FONTS, plainText, isRoll20Hidden, newNarrator, renameSpeaker, STATUSES, speakerVisible,
 } from '../core/model.js';
 import {
   collectImageRefs, refKind, migrateImages, replaceWithFile, replaceWithUrl, retryImage, changePrivacy,
@@ -26,7 +26,7 @@ import { applyStoredCharacters, entryOf, originalKey } from '../core/characters.
 import { countInHtml, replaceInHtml, countInText, replaceInText, highlight } from '../core/replace.js';
 import { pickColor, colorButtonHtml } from '../core/colorpicker.js';
 import { campaignFieldHtml, bindCampaignField } from '../core/campaign.js';
-import { COVER_SHAPES, shapeOfImg } from '../core/cover.js';
+import { COVER_SHAPES, shapeOfImg, STAMP_COLORS as RULE_COLORS } from '../core/cover.js';
 import { tagColor } from '../core/listtools.js';
 
 setupPage('edit');
@@ -224,8 +224,9 @@ function drawHeader() {
   const tabSel = $('#f-tab');
   if (tabSel) {
     const t = tabSel.value;
-    tabSel.innerHTML = '<option value="">모든 탭</option>' + log.tabs.map((x) => `<option value="${esc(x)}">${esc(tabSetting(log, x).label)}</option>`).join('');
-    tabSel.value = log.tabs.includes(t) ? t : '';
+    const tabs = readerTabs(log);   // 잡담 캐릭터가 있으면 other 포함
+    tabSel.innerHTML = '<option value="">모든 탭</option>' + tabs.map((x) => `<option value="${esc(x)}">${esc(tabSetting(log, x).label)}${x === CHAT_TAB && !log.tabs.includes(x) ? ' (잡담 캐릭터)' : ''}</option>`).join('');
+    tabSel.value = tabs.includes(t) ? t : '';
     filters.tab = tabSel.value;
   }
 }
@@ -245,7 +246,7 @@ function filteredItems() {
     // 캐릭터 탭의 발언자 토글, 탭 메뉴의 탭 토글을 끈 대사는 미리보기에서 빠진다 (위쪽 발언자·탭 목록과 같은 방식)
     const off = !speakerVisible(log, m.name) || !tabSetting(log, m.tab).visible;
     if (filters.hiddenOnly) { if (!m.hidden && !off) return false; } else if (off) return false;
-    if (filters.tab && m.tab !== filters.tab) return false;
+    if (filters.tab && effTab(log, m) !== filters.tab) return false;
     if (filters.who === '__none__' ? !!m.name : filters.who && m.name !== filters.who) return false;
     return true;
   });
@@ -672,7 +673,7 @@ function cardPreviewHtml() {
         ${log.status ? `<div class="poster-status">${statusBadge(log.status)}</div>` : ''}
       </div>
       <div class="mini-body">
-        ${log.campaign ? `<div class="card-rule">${esc(log.campaign)}</div>` : ''}
+        ${log.campaign ? `<div class="card-rule" style="color:${RULE_COLORS[ruleColor()]}">${esc(log.campaign)}</div>` : ''}
         <b>${esc(log.title)}</b>
         ${log.subtitle ? `<div class="subtitle">${esc(log.subtitle)}</div>` : ''}
         ${log.gm || log.pl || dr ? `<dl class="card-info">

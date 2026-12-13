@@ -4,6 +4,7 @@ import { loadLog, loadSettings } from '../core/store.js';
 import { loadShared } from '../core/share.js';
 import { tabSetting, effTab } from '../core/model.js';
 import { tagColor } from '../core/listtools.js';
+import { STAMP_COLORS as RULE_COLORS } from '../core/cover.js';
 import {
   renderBlock, renderList, decorate, applyDesign, setLogFont, visibleBlocks, setupBgmPlayer, statusBadge, infoHtml, imgSrcAttrs, esc,
 } from '../core/render.js';
@@ -62,6 +63,8 @@ async function init() {
 }
 
 let ruleColor = 0;
+// 읽기 필터 버튼 색: 룰이 있으면 목록 필터에서 정한 룰 색, 없으면 탭 색
+const chipColor = (v) => (log.campaign ? 'var(--rule-c)' : (log.tabs.includes(v) || v === 'other' ? tabSetting(log, v).color : '') || 'var(--accent)');
 const checks = (kind, items, label, color) => items.map((v) => `
   <label class="chip-check${color ? ' tinted' : ''}"${color ? ` style="--chip-c:${esc(color(v))}"` : ''}><input type="checkbox" data-kind="${kind}" value="${esc(v)}" checked><span>${esc(label(v))}</span></label>`).join('');
 
@@ -70,7 +73,7 @@ function layout() {
   const info = infoHtml(log);
   app.innerHTML = `
     ${log.cover ? `<figure class="reader-cover-top${log.coverShape === 'landscape' ? ' land' : ''}"><img ${imgSrcAttrs(log.cover)} alt="대표 이미지"></figure>` : ''}
-    <section class="card reader-head">
+    <section class="card reader-head${log.campaign ? ' ruled' : ''}"${log.campaign ? ` style="--rule-c:${RULE_COLORS[ruleColor] || RULE_COLORS[0]}"` : ''}>
       <div class="reader-title">
         <div class="meta">${statusBadge(log.status)}${log.campaign ? `<span class="lt-tag t${ruleColor} rule-tag">${esc(log.campaign)}</span>` : ''}<span>${esc(log.sourceLabel || '')}</span></div>
         <h1>${esc(log.title)}</h1>
@@ -79,9 +82,9 @@ function layout() {
       </div>
       <div class="filters-box">
         ${allTabs.length ? `<div class="filter-row"><span class="filter-label">탭</span>
-          <button class="btn small ghost" data-all="tab">전체</button>${checks('tab', allTabs, (t) => tabSetting(log, t).label, (t) => tabSetting(log, t).color || 'var(--accent)')}</div>` : ''}
+          <button class="btn small ghost" data-all="tab">전체</button>${checks('tab', allTabs, (t) => tabSetting(log, t).label, chipColor)}</div>` : ''}
         ${allNames.length ? `<div class="filter-row"><span class="filter-label">인물</span>
-          <button class="btn small ghost" data-all="who">전체</button>${checks('who', allNames, (n) => n)}</div>` : ''}
+          <button class="btn small ghost" data-all="who">전체</button>${checks('who', allNames, (n) => n, chipColor)}</div>` : ''}
         <div class="filter-row">
           <span class="filter-label">글씨</span>
           <button class="btn small" id="font-down" title="작게">가-</button>

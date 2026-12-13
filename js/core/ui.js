@@ -7,7 +7,7 @@ import { MISSING_SRC } from './private-images.js';
 export const $ = (sel, root = document) => root.querySelector(sel);
 
 // 사이트 버전: 고친 파일이 제대로 올라갔는지 확인할 때 (머리글 오른쪽 끝에 보여요)
-export const APP_VERSION = '2026.12.13-d';
+export const APP_VERSION = '2026.12.13-f';
 const THEME_KEY = 'trpg-log:theme';
 
 export function getTheme() {
@@ -59,6 +59,8 @@ export function setupPage(active, { minimal = false } = {}) {
     const img = e.target;
     if (img.tagName !== 'IMG' || img.dataset.failed || img.src.startsWith('data:')) return;
     img.dataset.failed = '1';
+    // 대사 옆 스탠딩은 "이미지 없음" 대신 자리만 남기고 안 보이게
+    if (img.classList.contains('msg-avatar')) { img.classList.add('gone'); return; }
     img.title = `불러오지 못한 이미지: ${img.src}`;
     img.src = MISSING_SRC;
   }, true);

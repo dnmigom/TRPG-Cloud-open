@@ -7,6 +7,7 @@ import { esc, statusBadge, dateRange, imgSrcAttrs } from '../core/render.js';
 import { resolvePrivateImages } from '../core/private-images.js';
 import { $, setupPage, openSheet, params, toast } from '../core/ui.js';
 import { createListTools } from '../core/listtools.js';
+import { STAMP_COLORS as RULE_COLORS } from '../core/cover.js';
 import { loadSettings, saveSettings } from '../core/store.js';
 import { mountUpload } from './upload-view.js';
 
@@ -55,6 +56,9 @@ const byEnd = (dir) => (x, y) => {
   return (x.endDate || x.startDate || '').localeCompare(y.endDate || y.startDate || '') * dir;
 };
 
+// 룰 이름 글씨색 = 목록 필터에서 정한 그 룰의 색
+let ruleColorOf = () => '';
+const ruleHtml = (e) => (e.campaign ? `<div class="card-rule" style="color:${ruleColorOf(e)}">${esc(e.campaign)}</div>` : '');
 const coverHtml = (e) => (e.cover ? `<img ${imgSrcAttrs(e.cover)} alt="" loading="lazy">` : `<div class="no-cover">${esc((e.title || '?').slice(0, 1))}</div>`);
 
 function posterCard(e) {
@@ -66,7 +70,7 @@ function posterCard(e) {
         ${e.status ? `<div class="poster-status">${statusBadge(e.status)}</div>` : ''}
       </a>
       <div class="poster-body">
-        ${e.campaign ? `<div class="card-rule">${esc(e.campaign)}</div>` : ''}
+        ${ruleHtml(e)}
         <a class="card-title" href="${href}">${esc(e.title)}</a>
         ${e.subtitle ? `<div class="subtitle">${esc(e.subtitle)}</div>` : ''}
         <dl class="card-info">
@@ -93,7 +97,7 @@ function ticketCard(e) {
         ${e.status ? `<div class="ticket-status">${statusBadge(e.status)}</div>` : ''}
       </a>
       <div class="ticket-info">
-        ${e.campaign ? `<div class="card-rule">${esc(e.campaign)}</div>` : ''}
+        ${ruleHtml(e)}
         <a class="card-title" href="${href}">${esc(e.title)}</a>
         ${e.subtitle ? `<div class="subtitle">${esc(e.subtitle)}</div>` : ''}
         <dl class="card-info">
@@ -157,6 +161,7 @@ async function load() {
     onChange: () => draw(),
   });
   tools.setItems(list);
+  ruleColorOf = (e) => { const c = tools.optionColor('campaign', e.campaign); return RULE_COLORS[Number.isInteger(c) ? c : 0]; };
 
   function draw() {
     app.querySelectorAll('#view button').forEach((b) => b.classList.toggle('on', b.dataset.v === view));

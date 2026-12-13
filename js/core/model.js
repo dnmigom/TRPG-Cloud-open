@@ -105,7 +105,16 @@ export function normalizeLog(log) {
     }));
   }
   for (const sp of Object.values(log.speakers)) delete sp.narrator;
-log.design = { ...defaultDesign(log.source), ...log.design };
+  // Roll20의 /desc 문장: "desc"라는 한 캐릭터로 묶고, 처음에는 나레이션 캐릭터로 정해 둔다 (나중에 빼도 다시 넣지 않음)
+  if (log.source?.startsWith('roll20') && !log.descV1) {
+    let has = false;
+    for (const m of log.messages) if (m.kind !== 'section' && m.kind !== 'image' && m.kind !== 'bgm' && m.type === 'desc') { if (!m.name) m.name = 'desc'; has = true; }
+    if (has) {
+      if (!log.narrators.some((n) => n.name === 'desc')) log.narrators.push(newNarrator('desc'));
+    }
+  }
+  log.descV1 = true;
+  log.design = { ...defaultDesign(log.source), ...log.design };
   for (const k of ['narration', 'narrationSplit', 'narrationInSecret']) delete log.design[k];
   log.imageMap ||= {};
   log.imagePrivacy ||= {};

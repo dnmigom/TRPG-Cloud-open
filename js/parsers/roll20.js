@@ -11,6 +11,9 @@ export function isRoll20(doc) {
   return !!doc.querySelector('div.message.general, div.message.rollresult, div.message.desc, div.message.emote, div.message .by, #textchat');
 }
 
+// /desc 로 쓴 문장을 모아 둘 캐릭터 이름
+export const DESC_NAME = 'desc';
+
 export function parseRoll20(doc) {
   const messages = [];
   const avatarByName = {};
@@ -43,7 +46,7 @@ export function parseRoll20(doc) {
 
     messages.push({
       tab: type === 'whisper' ? 'whisper' : 'main',
-      name: type === 'desc' ? '' : name,
+      name: type === 'desc' ? DESC_NAME : name,   // /desc 문장은 코코포리아 system처럼 하나의 캐릭터로
       color: '',
       avatar: type === 'desc' ? '' : avatar,
       text,

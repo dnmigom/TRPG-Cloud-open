@@ -43,6 +43,6 @@ export function resolvePrivateImages(root) {
     img.dataset.loading = '1';
     getUrl(img.dataset.private)
       .then((url) => { img.src = url; })
-      .catch(() => { img.title = '비공개 이미지를 불러오지 못했어요'; });
+      .catch(() => { img.title = '비공개 이미지를 불러오지 못했어요'; if (img.classList.contains('msg-avatar')) img.classList.add('gone'); });
   });
 }
