@@ -1,13 +1,13 @@
 // 공통 화면: 머리글, 테마, 토큰 설정, 알림, 진행 표시
-import { CONFIG } from '../../config.js';
-import { getToken, setToken, checkRepos } from './github.js';
-import { esc } from '../parsers/common.js';
-import { MISSING_SRC } from './private-images.js';
+import { CONFIG } from '../../config.js?v=2026.12.14-a';
+import { getToken, setToken, checkRepos } from './github.js?v=2026.12.14-a';
+import { esc } from '../parsers/common.js?v=2026.12.14-a';
+import { MISSING_SRC } from './private-images.js?v=2026.12.14-a';
 
 export const $ = (sel, root = document) => root.querySelector(sel);
 
 // 사이트 버전: 고친 파일이 제대로 올라갔는지 확인할 때 (머리글 오른쪽 끝에 보여요)
-export const APP_VERSION = '2026.12.13-i';
+export const APP_VERSION = '2026.12.14-a';
 const THEME_KEY = 'trpg-log:theme';
 
 export function getTheme() {

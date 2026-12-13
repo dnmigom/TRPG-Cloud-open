@@ -1,18 +1,18 @@
 // 로그 올리기 화면 (목록 화면 위에 창으로 떠요): ① 파일 읽기 → ② 미리보기 + 이미지별 공개/비공개 선택 → ③ 보관
-import { CONFIG } from '../../config.js';
-import { getToken } from '../core/github.js';
-import { parseLogFile, SOURCES } from '../parsers/detect.js';
-import { collectImageRefs, refKind, migrateImages, EMBED_PREFIX } from '../core/images.js';
-import { loadIndex, saveLog, newLogId, loadSettings, designGroup, loadCharacters } from '../core/store.js';
-import { applyStoredCharacters } from '../core/characters.js';
-import { renderBlock, decorate, applyDesign, esc } from '../core/render.js';
-import { MISSING_SRC } from '../core/private-images.js';
-import { $, toast, busy, getTheme } from '../core/ui.js';
-import { STATUSES, tabSetting, readerTabs } from '../core/model.js';
-import { campaignFieldHtml, bindCampaignField } from '../core/campaign.js';
-import { shapeOfFile, shapeOfUrl } from '../core/cover.js';
-import { removeImage } from '../core/images.js';
-import { storeImages } from '../core/images.js';
+import { CONFIG } from '../../config.js?v=2026.12.14-a';
+import { getToken } from '../core/github.js?v=2026.12.14-a';
+import { parseLogFile, SOURCES } from '../parsers/detect.js?v=2026.12.14-a';
+import { collectImageRefs, refKind, migrateImages, EMBED_PREFIX } from '../core/images.js?v=2026.12.14-a';
+import { loadIndex, saveLog, newLogId, loadSettings, designGroup, loadCharacters } from '../core/store.js?v=2026.12.14-a';
+import { applyStoredCharacters } from '../core/characters.js?v=2026.12.14-a';
+import { renderBlock, decorate, applyDesign, esc } from '../core/render.js?v=2026.12.14-a';
+import { MISSING_SRC } from '../core/private-images.js?v=2026.12.14-a';
+import { $, toast, busy, getTheme } from '../core/ui.js?v=2026.12.14-a';
+import { STATUSES, tabSetting, readerTabs } from '../core/model.js?v=2026.12.14-a';
+import { campaignFieldHtml, bindCampaignField } from '../core/campaign.js?v=2026.12.14-a';
+import { shapeOfFile, shapeOfUrl } from '../core/cover.js?v=2026.12.14-a';
+import { removeImage } from '../core/images.js?v=2026.12.14-a';
+import { storeImages } from '../core/images.js?v=2026.12.14-a';
 
 // app: 화면을 그릴 상자
 export function mountUpload(app) {
@@ -136,8 +136,8 @@ export function mountUpload(app) {
 
       <h3>이미지 ${refs.length}개 <small>— 공개 여부를 정하고, 필요하면 새 이미지로 바꿔 주세요</small></h3>
       ${refs.length ? `
-        ${log.source === 'ccfolia-json' ? `<div class="notice">
-          <b>코코포리아 JSON의 이미지를 새 이미지로 바꿀까요?</b><br>
+        ${Object.keys(state.embedded || {}).length ? `<div class="notice">
+          <b>코코포리아 파일의 이미지를 새 이미지로 바꿀까요?</b><br>
           파일 안에 들어 있는 이미지는 보관할 때 보관함으로 복사돼서, 코코포리아 서버에서 지워져도 계속 보여요.
           코코포리아 서버 주소로만 연결된 이미지는 서버에서 지워지면 불러올 수 없으니, 원본 그림 파일이 있다면 여기서 바꿔 두는 게 안전해요.
           화질이 더 좋은 원본으로 바꾸고 싶을 때도 쓰세요. 바꾸지 않은 이미지는 원래 이미지를 그대로 보관해요.

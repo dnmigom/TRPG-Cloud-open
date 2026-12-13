@@ -1,15 +1,15 @@
 // 읽기 화면: read.html?id=… (내 보관함) 또는 read.html?share=…#k=… (공유 링크)
-import { CONFIG } from '../../config.js';
-import { loadLog, loadSettings } from '../core/store.js';
-import { loadShared } from '../core/share.js';
-import { tabSetting, effTab } from '../core/model.js';
-import { tagColor } from '../core/listtools.js';
-import { STAMP_COLORS as RULE_COLORS } from '../core/cover.js';
+import { CONFIG } from '../../config.js?v=2026.12.14-a';
+import { loadLog, loadSettings } from '../core/store.js?v=2026.12.14-a';
+import { loadShared } from '../core/share.js?v=2026.12.14-a';
+import { tabSetting, effTab } from '../core/model.js?v=2026.12.14-a';
+import { tagColor } from '../core/listtools.js?v=2026.12.14-a';
+import { STAMP_COLORS as RULE_COLORS } from '../core/cover.js?v=2026.12.14-a';
 import {
   renderBlock, renderList, decorate, applyDesign, setLogFont, visibleBlocks, setupBgmPlayer, statusBadge, infoHtml, imgSrcAttrs, esc,
-} from '../core/render.js';
-import { resolvePrivateImages } from '../core/private-images.js';
-import { $, setupPage, getTheme, params } from '../core/ui.js';
+} from '../core/render.js?v=2026.12.14-a';
+import { resolvePrivateImages } from '../core/private-images.js?v=2026.12.14-a';
+import { $, setupPage, getTheme, params } from '../core/ui.js?v=2026.12.14-a';
 
 const shareId = params.get('share');
 const id = params.get('id');
@@ -69,7 +69,7 @@ const checks = (kind, items, label, color) => items.map((v) => `
   <label class="chip-check${color ? ' tinted' : ''}"${color ? ` style="--chip-c:${esc(color(v))}"` : ''}><input type="checkbox" data-kind="${kind}" value="${esc(v)}" checked><span>${esc(label(v))}</span></label>`).join('');
 
 function layout() {
-  const sections = blocks.filter((m) => m.kind === 'section');
+  const sections = blocks.filter((m) => m.section);
   const info = infoHtml(log);
   app.innerHTML = `
     ${log.cover ? `<figure class="reader-cover-top${log.coverShape === 'landscape' ? ' land' : ''}"><img ${imgSrcAttrs(log.cover)} alt="대표 이미지"></figure>` : ''}
@@ -96,8 +96,10 @@ function layout() {
       </div>
     </section>
     <section class="card log-card"><div id="messages" class="messages"></div></section>
-    ${sections.length ? `<div class="toc"><button class="btn toc-btn" title="목차">☰</button>
-      <ol class="toc-list">${sections.map((s) => `<li><a href="#sec-${s.id}" data-sec="${s.id}">${esc(s.title || '섹션')}</a></li>`).join('')}</ol></div>` : ''}
+    ${sections.length ? `<nav class="toc" aria-label="목차">
+      <button type="button" class="btn toc-btn" title="목차" aria-expanded="false">☰ 목차</button>
+      <ol class="toc-list">${sections.map((s, i) => `<li><a href="#sec-${s.id}" data-sec="${s.id}" title="${esc(s.section)}">
+        <span class="toc-no">${i + 1}</span><span class="toc-title">${esc(s.section)}</span></a></li>`).join('')}</ol></nav>` : ''}
     <button id="to-top" class="btn to-top" title="맨 위로">↑</button>`;
   resolvePrivateImages(app.querySelector('.reader-head'));
   if (app.querySelector('.reader-cover-top')) resolvePrivateImages(app.querySelector('.reader-cover-top'));
@@ -124,24 +126,53 @@ function layout() {
   window.addEventListener('themechange', draw);
   setupBgmPlayer(app);
 
-  // 목차: 아직 그리지 않은 곳이면 거기까지 그린 뒤 이동
-  app.querySelector('.toc-btn')?.addEventListener('click', () => app.querySelector('.toc').classList.toggle('open'));
-  app.querySelectorAll('[data-sec]').forEach((a) => a.addEventListener('click', (e) => {
-    e.preventDefault();
-    const sid = Number(a.dataset.sec);
-    const idx = current.findIndex((d) => d.m.id === sid);
-    if (idx < 0) return;
-    list.ensure(idx);
-    document.getElementById(`sec-${sid}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    app.querySelector('.toc').classList.remove('open');
-  }));
+  // 목차: PC는 오른쪽 가운데 리모컨, 모바일은 오른쪽 위 버튼
+  const toc = app.querySelector('.toc');
+  if (toc) {
+    const btn = toc.querySelector('.toc-btn');
+    const setOpen = (on) => { toc.classList.toggle('open', on); btn.setAttribute('aria-expanded', on ? 'true' : 'false'); };
+    btn.addEventListener('click', () => setOpen(!toc.classList.contains('open')));
+    document.addEventListener('pointerdown', (e) => { if (!toc.contains(e.target)) setOpen(false); });
+    const order = new Map(blocks.map((m, i) => [m.id, i]));
+    toc.querySelectorAll('[data-sec]').forEach((a) => a.addEventListener('click', (e) => {
+      e.preventDefault();
+      const sid = Number(a.dataset.sec);
+      // 섹션의 첫 블록이 필터로 빠졌으면, 그 뒤에 보이는 첫 블록으로
+      const pos = order.get(sid);
+      const idx = current.findIndex((d) => (order.get(d.m.id) ?? -1) >= pos);
+      if (idx < 0) return;
+      list.ensure(idx);
+      const target = document.getElementById(`sec-${sid}`) || $('#messages').querySelector(`.blk[data-id="${current[idx].m.id}"]`);
+      target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      setOpen(false);
+    }));
+    // 지금 읽고 있는 섹션 표시
+    const spy = () => {
+      let on = null;
+      for (const s of sections) {
+        const el = document.getElementById(`sec-${s.id}`);
+        if (el && el.getBoundingClientRect().top < window.innerHeight * 0.35) on = s.id;
+      }
+      toc.querySelectorAll('[data-sec]').forEach((a) => a.classList.toggle('on', Number(a.dataset.sec) === on));
+    };
+    // 모바일: 목차 버튼은 머리글(사이트 이름·메뉴) 바로 아래 오른쪽에
+    const place = () => {
+      if (window.innerWidth >= 900) { toc.style.top = ''; return; }
+      const hb = document.querySelector('.site-header')?.getBoundingClientRect().bottom || 0;
+      toc.style.top = `${Math.max(10, hb + 10)}px`;
+    };
+    window.addEventListener('scroll', () => requestAnimationFrame(() => { spy(); place(); }), { passive: true });
+    window.addEventListener('resize', place);
+    spy();
+    place();
+  }
 }
 
 function draw() {
   list?.stop();
   const filtering = picked.tab.size < allTabs.length || picked.who.size < allNames.length;
   const items = blocks.filter((m) => {
-    if (m.kind !== 'message') return !filtering || m.kind === 'section';
+    if (m.kind !== 'message') return !filtering;
     // 필터 버튼이 있는 탭·인물만 거른다. 버튼이 없는 탭·인물의 대사는 항상 보인다.
     const t = effTab(log, m);   // 잡담 캐릭터의 대사는 other 탭으로
     if (allTabs.includes(t) && !picked.tab.has(t)) return false;

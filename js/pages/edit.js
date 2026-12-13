@@ -1,33 +1,33 @@
 // 편집 화면
 //  - 코코포리아 로그: 블록 편집 (분할·삽화·BGM·대사 추가, 탭/캐릭터/삽화/디자인 설정, 블록 선택 모드)
 //  - Roll20 로그: 메시지 편집 (추가·편집·삭제, 일괄 편집, 디자인 옵션)
-import { CONFIG } from '../../config.js';
-import { getToken, listFiles, cdnUrl, REPO } from '../core/github.js';
+import { CONFIG } from '../../config.js?v=2026.12.14-a';
+import { getToken, listFiles, cdnUrl, REPO } from '../core/github.js?v=2026.12.14-a';
 import {
   loadLog, saveLog, deleteLog, loadOriginal, loadSettings, saveSettings, designGroup, loadCharacters, saveCharacters, loadIndex,
-} from '../core/store.js';
-import { parseLogFile, decodeBytes } from '../parsers/detect.js';
-import { sanitizeHTML, esc } from '../parsers/common.js';
+} from '../core/store.js?v=2026.12.14-a';
+import { parseLogFile, decodeBytes } from '../parsers/detect.js?v=2026.12.14-a';
+import { sanitizeHTML, esc } from '../parsers/common.js?v=2026.12.14-a';
 import {
   normalizeLog, readerTabs, effTab, CHAT_TAB, nextId, indexOfId, tabSetting, TAB_TYPES, FONTS, plainText, isRoll20Hidden, newNarrator, renameSpeaker, STATUSES, speakerVisible,
-} from '../core/model.js';
+} from '../core/model.js?v=2026.12.14-a';
 import {
   collectImageRefs, refKind, migrateImages, replaceWithFile, replaceWithUrl, retryImage, changePrivacy,
   storeImages, PRIVATE_PREFIX, EMBED_PREFIX,
   removeImage,
-} from '../core/images.js';
-import { LOCK_SRC, MISSING_SRC, resolvePrivateImages } from '../core/private-images.js';
-import { publishShare, unpublishShare, shareUrl } from '../core/share.js';
+} from '../core/images.js?v=2026.12.14-a';
+import { LOCK_SRC, MISSING_SRC, resolvePrivateImages } from '../core/private-images.js?v=2026.12.14-a';
+import { publishShare, unpublishShare, shareUrl } from '../core/share.js?v=2026.12.14-a';
 import {
-  renderBlock, renderList, decorate, applyDesign, displayText, storeText, toHex, randomColor, youtubeId, imgSrcAttrs, statusBadge, dateRange,
-} from '../core/render.js';
-import { $, setupPage, toast, busy, copyText, downloadFile, getTheme, params } from '../core/ui.js';
-import { applyStoredCharacters, entryOf, originalKey } from '../core/characters.js';
-import { countInHtml, replaceInHtml, countInText, replaceInText, highlight } from '../core/replace.js';
-import { pickColor, colorButtonHtml } from '../core/colorpicker.js';
-import { campaignFieldHtml, bindCampaignField } from '../core/campaign.js';
-import { COVER_SHAPES, shapeOfImg, STAMP_COLORS as RULE_COLORS } from '../core/cover.js';
-import { tagColor } from '../core/listtools.js';
+  renderBlock, renderList, decorate, applyDesign, sectionNumbers, displayText, storeText, toHex, randomColor, youtubeId, imgSrcAttrs, statusBadge, dateRange,
+} from '../core/render.js?v=2026.12.14-a';
+import { $, setupPage, toast, busy, copyText, downloadFile, getTheme, params } from '../core/ui.js?v=2026.12.14-a';
+import { applyStoredCharacters, entryOf, originalKey } from '../core/characters.js?v=2026.12.14-a';
+import { countInHtml, replaceInHtml, countInText, replaceInText, highlight } from '../core/replace.js?v=2026.12.14-a';
+import { pickColor, colorButtonHtml } from '../core/colorpicker.js?v=2026.12.14-a';
+import { campaignFieldHtml, bindCampaignField } from '../core/campaign.js?v=2026.12.14-a';
+import { COVER_SHAPES, shapeOfImg, STAMP_COLORS as RULE_COLORS } from '../core/cover.js?v=2026.12.14-a';
+import { tagColor } from '../core/listtools.js?v=2026.12.14-a';
 
 setupPage('edit');
 const app = $('#app');
@@ -261,7 +261,8 @@ function drawList(keepScroll = true) {
   app.querySelector('.log-card').dataset.theme = theme;
   const items = filteredItems();
   const decorated = decorate(log, items);
-  list = renderList(box, decorated, (d) => renderBlock(log, d, { theme, edit: true, selected }), { chunk: CONFIG.RENDER_CHUNK, initial: keep, onChunk: (h) => highlight(h, fr.term) });
+  const sectionNo = sectionNumbers(log.messages);
+  list = renderList(box, decorated, (d) => renderBlock(log, d, { theme, edit: true, selected, sectionNo }), { chunk: CONFIG.RENDER_CHUNK, initial: keep, onChunk: (h) => highlight(h, fr.term) });
   if (keepScroll) window.scrollTo(0, y);
   const total = log.messages.filter((m) => m.kind === 'message').length;
   $('#f-count').textContent = items.length === log.messages.length ? `블록 ${items.length}개` : `${items.length}개 표시 / 메시지 ${total}개`;
@@ -394,7 +395,14 @@ function onListClick(e) {
     change(() => log.messages.splice(indexOfId(log, bid), 1));
   }
   if (act === 'edit') editBlock(m);
-  if (ins === 'section') sectionDialog(null, bid);
+  // 분할: 새 블록을 만들지 않고, 블록에 "여기서부터 새 섹션" 표시를 붙인다
+  if (act === 'split' || act === 'sec-edit') sectionDialog(m);
+  if (act === 'sec-del') change(() => { delete m.section; }, { all: true });
+  if (ins === 'section') {
+    const next = log.messages[indexOfId(log, bid) + 1];
+    if (!next) return toast('마지막 블록 아래에서는 나눌 수 없어요.', true);
+    sectionDialog(next);
+  }
   if (ins === 'image') imageDialog(null, bid);
   if (ins === 'bgm') bgmDialog(null, bid);
   if (ins === 'message') messageDialog(null, bid);
@@ -408,8 +416,7 @@ function onListChange(e) {
 }
 
 function editBlock(m) {
-  if (m.kind === 'section') return sectionDialog(m);
-  if (m.kind === 'image') return imageDialog(m);
+if (m.kind === 'image') return imageDialog(m);
   if (m.kind === 'bgm') return bgmDialog(m);
   return messageDialog(m);
 }
@@ -595,12 +602,13 @@ function setupRichBar(dlg) {
 }
 
 // ---------- 분할 · 삽화 · BGM ----------
-function sectionDialog(m, afterId) {
-  openForm(m ? '섹션 제목 수정' : '분할 (섹션 나누기)', `
-    <div class="form"><label>섹션 제목 <input type="text" id="s-title" value="${esc(m?.title || '')}" placeholder="예: 2일차 밤"></label></div>
-    <p class="hint">읽기 화면 왼쪽 아래 목차(☰)에서 섹션으로 바로 이동할 수 있어요.</p>`, (d) => {
+// m: 새 섹션의 첫 블록이 될 블록
+function sectionDialog(m) {
+  openForm(m.section ? '섹션 제목 수정' : `분할 — #${m.id} 블록부터 새 섹션`, `
+    <div class="form"><label>섹션 제목 <input type="text" id="s-title" value="${esc(m.section || '')}" placeholder="예: 2일차 밤"></label></div>
+    <p class="hint">새 블록은 만들지 않아요. 이 블록 오른쪽에 섹션 태그가 붙고, 읽기 화면에서는 태그 없이 목차에서 바로 이동할 수 있어요.</p>`, (d) => {
     const title = d.querySelector('#s-title').value.trim() || '섹션';
-    change(() => { if (m) m.title = title; else insertAfter(afterId, { id: nextId(log), kind: 'section', title }); }, { all: true });
+    change(() => { m.section = title; }, { all: true });
   }, { wide: false });
   $('#s-title').focus();
 }
@@ -1023,7 +1031,11 @@ function imageRowsHtml(key, refs, counts, { scope, name = '' }) {
 }
 
 // 이미지 줄의 버튼들. 스탠딩 목록에서 바꾸면 그 캐릭터의 대사에만 적용된다.
+const imageRowBoxes = new WeakSet();
 function bindImageRows(box) {
+  // 같은 상자에 두 번 붙지 않게 (두 번 붙으면 확인 창이 여러 번 떠요)
+  if (imageRowBoxes.has(box)) return;
+  imageRowBoxes.add(box);
   const target = (e) => {
     const li = e.target.closest('li[data-i]');
     const ul = li?.closest('ul[data-key]');

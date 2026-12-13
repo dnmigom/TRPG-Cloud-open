@@ -61,7 +61,7 @@ export function replaceInHtml(html, term, rep, nth = null) {
 // 화면에 그려진 대사에서 찾은 곳을 <mark>로 표시
 export function highlight(root, term) {
   if (!term) return;
-  root.querySelectorAll('.msg-text, .roll-result, .blk-section span').forEach((el) => {
+  root.querySelectorAll('.msg-text, .roll-result, .sec-title').forEach((el) => {
     for (const t of textNodes(el)) {
       const v = t.nodeValue;
       if (!v.includes(term)) continue;

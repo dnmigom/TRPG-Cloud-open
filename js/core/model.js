@@ -80,6 +80,17 @@ export function normalizeLog(log) {
       m.hidden ??= false;
     }
   }
+  // 예전 버전의 분할 블록(kind: 'section')은 없애고, 그 제목을 바로 다음 블록에 "여기서부터 새 섹션" 표시로 옮긴다
+  if (log.messages.some((m) => m.kind === 'section')) {
+    const out = [];
+    let pending = null;
+    for (const m of log.messages) {
+      if (m.kind === 'section') { pending = m.title || '섹션'; continue; }
+      if (pending !== null) { if (!m.section) m.section = pending; pending = null; }
+      out.push(m);
+    }
+    log.messages = out;
+  }
   log.tabs ||= [];
   for (const m of log.messages) if (m.kind === 'message' && m.tab && !log.tabs.includes(m.tab)) log.tabs.push(m.tab);
   log.speakers ||= {};

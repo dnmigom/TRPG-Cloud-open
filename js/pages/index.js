@@ -1,15 +1,15 @@
 // 목록 화면: 카드 (포스터형 / 티켓형)
-import { CONFIG } from '../../config.js';
-import { getToken } from '../core/github.js';
-import { loadIndex } from '../core/store.js';
-import { STATUSES } from '../core/model.js';
-import { esc, statusBadge, dateRange, imgSrcAttrs } from '../core/render.js';
-import { resolvePrivateImages } from '../core/private-images.js';
-import { $, setupPage, openSheet, params, toast } from '../core/ui.js';
-import { createListTools } from '../core/listtools.js';
-import { STAMP_COLORS as RULE_COLORS } from '../core/cover.js';
-import { loadSettings, saveSettings } from '../core/store.js';
-import { mountUpload } from './upload-view.js';
+import { CONFIG } from '../../config.js?v=2026.12.14-a';
+import { getToken } from '../core/github.js?v=2026.12.14-a';
+import { loadIndex } from '../core/store.js?v=2026.12.14-a';
+import { STATUSES } from '../core/model.js?v=2026.12.14-a';
+import { esc, statusBadge, dateRange, imgSrcAttrs } from '../core/render.js?v=2026.12.14-a';
+import { resolvePrivateImages } from '../core/private-images.js?v=2026.12.14-a';
+import { $, setupPage, openSheet, params, toast } from '../core/ui.js?v=2026.12.14-a';
+import { createListTools } from '../core/listtools.js?v=2026.12.14-a';
+import { STAMP_COLORS as RULE_COLORS } from '../core/cover.js?v=2026.12.14-a';
+import { loadSettings, saveSettings } from '../core/store.js?v=2026.12.14-a';
+import { mountUpload } from './upload-view.js?v=2026.12.14-a';
 
 setupPage('list');
 document.title = CONFIG.SITE_TITLE;
@@ -58,13 +58,15 @@ const byEnd = (dir) => (x, y) => {
 
 // 룰 이름 글씨색 = 목록 필터에서 정한 그 룰의 색
 let ruleColorOf = () => '';
+// 카드에 룰 색을 넘겨서 상태 뱃지·GM/PL 글씨도 같은 색으로
+const ruleAttr = (e) => (e.campaign ? ` ruled" style="--rule-c:${ruleColorOf(e)}"` : '"');
 const ruleHtml = (e) => (e.campaign ? `<div class="card-rule" style="color:${ruleColorOf(e)}">${esc(e.campaign)}</div>` : '');
 const coverHtml = (e) => (e.cover ? `<img ${imgSrcAttrs(e.cover)} alt="" loading="lazy">` : `<div class="no-cover">${esc((e.title || '?').slice(0, 1))}</div>`);
 
 function posterCard(e) {
   const href = `read.html?id=${encodeURIComponent(e.id)}`;
   return `
-    <article class="poster${e.coverShape === 'landscape' ? ' land' : ''}">
+    <article class="poster${e.coverShape === 'landscape' ? ' land' : ''}${ruleAttr(e)}>
       <a class="poster-img" href="${href}">
         ${coverHtml(e)}
         ${e.status ? `<div class="poster-status">${statusBadge(e.status)}</div>` : ''}
@@ -91,7 +93,7 @@ function ticketCard(e) {
   const dr = dateRange(e.startDate, e.endDate);
   // 점선 왼쪽: 가로로 긴 대표 이미지 / 오른쪽: 룰 → 제목 → 부제목 → GM → PL, 맨 아래 날짜
   return `
-    <article class="ticket">
+    <article class="ticket${ruleAttr(e)}>
       <a class="ticket-img" href="${href}">
         ${coverHtml(e)}
         ${e.status ? `<div class="ticket-status">${statusBadge(e.status)}</div>` : ''}

@@ -1,8 +1,8 @@
 // 로그를 화면에 그린다 (읽기 화면 · 편집 화면 · 미리보기 공용)
-import { esc } from '../parsers/common.js';
-import { PRIVATE_PREFIX, EMBED_PREFIX } from './images.js';
-import { LOCK_SRC, MISSING_SRC, resolvePrivateImages } from './private-images.js';
-import { tabSetting, TAB_TYPES, speakerVisible, FONTS, STATUSES, msgTabType, tabKey, effTab } from './model.js';
+import { esc } from '../parsers/common.js?v=2026.12.14-a';
+import { PRIVATE_PREFIX, EMBED_PREFIX } from './images.js?v=2026.12.14-a';
+import { LOCK_SRC, MISSING_SRC, resolvePrivateImages } from './private-images.js?v=2026.12.14-a';
+import { tabSetting, TAB_TYPES, speakerVisible, FONTS, STATUSES, msgTabType, tabKey, effTab } from './model.js?v=2026.12.14-a';
 
 export { esc };
 
@@ -105,7 +105,23 @@ export function applyDesign(box, log, readerTheme) {
 // 읽기 화면·공유본에 나오는 블록 (숨긴 메시지·끈 탭 제외)
 export const isOff = (log, m) => m.kind === 'message' && (m.hidden || !tabSetting(log, effTab(log, m)).visible || !speakerVisible(log, m.name));
 export function visibleBlocks(log) {
-  return log.messages.filter((m) => !isOff(log, m));
+  // 숨긴 블록이 섹션의 첫 블록이면, 섹션 표시를 다음에 보이는 블록으로 넘긴다
+  const out = [];
+  let carry = null;
+  for (const m of log.messages) {
+    if (isOff(log, m)) { if (m.section && carry === null) carry = m.section; continue; }
+    if (carry !== null && !m.section) { out.push({ ...m, section: carry }); carry = null; continue; }
+    carry = null;
+    out.push(m);
+  }
+  return out;
+}
+
+// 섹션 번호: 섹션 표시가 붙은 블록 id → 1, 2, 3 …
+export function sectionNumbers(blocks) {
+  const map = new Map();
+  for (const m of blocks) if (m.section) map.set(m.id, map.size + 1);
+  return map;
 }
 
 // ---------- 앞뒤 메시지를 보고 통합 여부 계산 ----------
@@ -239,6 +255,7 @@ export function renderBlock(log, d, opts = {}) {
     const hideBtn = m.kind === 'message' ? `<button data-act="hide" title="${m.hidden ? '다시 보이기' : '숨기기'}">${m.hidden ? '👁' : '🙈'}</button>` : '';
     tools = `<div class="blk-tools">
         <span class="blk-no">#${m.id}</span>
+        ${m.section ? '' : '<button data-act="split" title="이 블록부터 새 섹션 (목차에 추가)">§</button>'}
         <button data-act="up" title="위로">↑</button><button data-act="down" title="아래로">↓</button>
         ${hideBtn}<button data-act="edit" title="편집">✎</button><button data-act="del" title="삭제">🗑</button>
       </div>`;
@@ -249,7 +266,11 @@ export function renderBlock(log, d, opts = {}) {
   }
   const check = sel ? `<input type="checkbox" class="blk-check"${sel.has(m.id) ? ' checked' : ''}>` : '';
   const cls = ['blk', `kind-${m.kind}`, d.cont && 'cont', d.joinPrev && 'join-prev', d.tabBreak && 'tab-break', sel?.has(m.id) && 'selected'].filter(Boolean).join(' ');
-  return `<div class="${cls}" data-id="${m.id}">${check}${blockHtml(log, d, opts)}${tools}</div>`;
+  // 섹션의 첫 블록: 편집기에서만 오른쪽에 태그 (읽기 화면에서는 보이지 않고 목차로만 쓰여요)
+  const secTag = edit && m.section ? `<div class="sec-tag" title="여기서부터 새 섹션">
+      <span class="sec-no">§${opts.sectionNo?.get(m.id) || ''}</span><span class="sec-title">${esc(m.section)}</span>
+      <button data-act="sec-edit" title="섹션 제목 바꾸기">✎</button><button data-act="sec-del" title="분할 없애기">✕</button></div>` : '';
+  return `<div class="${cls}${m.section ? ' sec-start' : ''}" data-id="${m.id}"${m.section ? ` id="sec-${m.id}"` : ''}>${check}${secTag}${blockHtml(log, d, opts)}${tools}</div>`;
 }
 
 // ---------- 긴 로그를 조금씩 그리기 ----------

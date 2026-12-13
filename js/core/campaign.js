@@ -1,5 +1,5 @@
 // 룰 고르기: 이미 쓴 룰에서 고르거나, 새로 적기
-import { esc } from '../parsers/common.js';
+import { esc } from '../parsers/common.js?v=2026.12.14-a';
 
 const NEW = '__new__';
 
