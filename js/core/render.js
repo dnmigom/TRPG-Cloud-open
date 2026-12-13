@@ -78,6 +78,14 @@ function loadFont(name) {
   document.head.appendChild(link);
 }
 
+// 고른 글꼴을 상자 안의 모든 글자에 (대사 HTML에 다른 글꼴이 들어 있어도) 적용한다.
+export function setLogFont(el, font) {
+  el.classList.toggle('log-font', !!font);
+  if (font) el.style.setProperty('--log-font', `"${font}", var(--font-base)`);
+  else el.style.removeProperty('--log-font');
+  el.style.fontFamily = '';
+}
+
 // 메시지를 담는 상자에 디자인을 입힌다.
 export function applyDesign(box, log, readerTheme) {
   const d = log.design;
@@ -89,7 +97,7 @@ export function applyDesign(box, log, readerTheme) {
   };
   for (const [cls, on] of Object.entries(flags)) box.classList.toggle(cls, !!on);
   loadFont(d.font);
-  box.style.fontFamily = d.font ? `"${d.font}", var(--font-base)` : '';
+  setLogFont(box, d.font);
   box.style.fontSize = `${d.fontSize || 15}px`;
   return theme;
 }
@@ -111,7 +119,6 @@ export function narratorOf(log, m) {
 export const isNarrator = (log, m) => !!narratorOf(log, m);
 
 export function decorate(log, items) {
-  const roll20 = log.source?.startsWith('roll20');
   return items.map((m, i) => {
     const prev = items[i - 1];
     const d = { m, cont: false, joinPrev: false, tabBreak: false };
@@ -120,14 +127,12 @@ export function decorate(log, items) {
     const ts = tabSetting(log, m.tab);
     const sameTab = prev.tab === m.tab;
     if (m.type === 'system' || prev.type === 'system') return d;
-    if (roll20) {
-      d.cont = !!log.design.mergeConsecutive && sameTab && prev.name === m.name && !!m.name
-        && !['desc', 'emote'].includes(m.type) && !['desc', 'emote'].includes(prev.type);
-    } else {
-      d.joinPrev = sameTab && !!log.tabOptions.mergeTab[ts.type];
-      d.cont = sameTab && !!m.name && prev.name === m.name && !!log.tabOptions.mergeSpeaker[ts.type]
-        && !isNarrator(log, m) && !isNarrator(log, prev);
-    }
+    // 코코포리아·Roll20 모두 탭 메뉴의 통합 설정을 따른다.
+    // (Roll20의 묘사·감정 표현 메시지는 이름 없이 따로 보여서 통합하지 않는다)
+    const plain = (x) => !['desc', 'emote'].includes(x.type);
+    d.joinPrev = sameTab && !!log.tabOptions.mergeTab[ts.type] && plain(m) && plain(prev);
+    d.cont = sameTab && !!m.name && prev.name === m.name && !!log.tabOptions.mergeSpeaker[ts.type]
+      && plain(m) && plain(prev) && !isNarrator(log, m) && !isNarrator(log, prev);
     return d;
   });
 }
@@ -218,7 +223,7 @@ function blockHtml(log, d, opts) {
   return messageHtml(log, d, opts);
 }
 
-// opts: { theme, embedded, edit: 'ccfolia' | 'roll20' | false, selected: Set }
+// opts: { theme, embedded, edit: true | false, selected: Set }
 export function renderBlock(log, d, opts = {}) {
   const { m } = d;
   const edit = opts.edit;
@@ -229,15 +234,12 @@ export function renderBlock(log, d, opts = {}) {
     tools = `<div class="blk-tools">
         <span class="blk-no">#${m.id}</span>
         <button data-act="up" title="위로">↑</button><button data-act="down" title="아래로">↓</button>
-        ${edit === 'roll20' ? '<button data-act="add" title="아래에 메시지 추가">＋</button>' : ''}
         ${hideBtn}<button data-act="edit" title="편집">✎</button><button data-act="del" title="삭제">🗑</button>
       </div>`;
-    if (edit === 'ccfolia') {
-      tools += `<div class="blk-insert">
-          <button data-ins="section">분할</button><button data-ins="image">삽화</button>
-          <button data-ins="bgm">BGM</button><button data-ins="message">대사 추가</button>
-        </div>`;
-    }
+    tools += `<div class="blk-insert">
+        <button data-ins="section">분할</button><button data-ins="image">삽화</button>
+        <button data-ins="bgm">BGM</button><button data-ins="message">대사 추가</button>
+      </div>`;
   }
   const check = sel ? `<input type="checkbox" class="blk-check"${sel.has(m.id) ? ' checked' : ''}>` : '';
   const cls = ['blk', `kind-${m.kind}`, d.cont && 'cont', d.joinPrev && 'join-prev', d.tabBreak && 'tab-break', sel?.has(m.id) && 'selected'].filter(Boolean).join(' ');

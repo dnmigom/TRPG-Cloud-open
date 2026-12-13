@@ -68,6 +68,7 @@ export function buildSharedCopy(log) {
     tabs: log.tabs,
     tabSettings: log.tabSettings,
     tabOptions: log.tabOptions,
+    editorV2: true,
     design: log.design,
     narrators: log.narrators,
     readerFilters: log.readerFilters,

@@ -48,7 +48,6 @@ export function defaultDesign(source = '') {
     avatarNoBg: false,             // 스탠딩 배경 숨김
     font: '',                      // '' = 기본 글꼴
     fontSize: 15,
-    mergeConsecutive: false,       // (Roll20) 연속 메시지의 이름·아바타 반복 없애기
     mineGray: false,               // (Roll20) 내 메시지 색 통일
     tableFit: false,               // (Roll20) 표 너비 최적화
   };
@@ -91,6 +90,13 @@ export function normalizeLog(log) {
     mergeSpeaker: { ...DEFAULT_TAB_OPTIONS.mergeSpeaker, ...log.tabOptions?.mergeSpeaker },
     mergeTab: { ...DEFAULT_TAB_OPTIONS.mergeTab, ...log.tabOptions?.mergeTab },
   };
+  // 편집기를 하나로 합치기 전의 Roll20 로그: "이름·아바타 반복 없애기"(design.mergeConsecutive)를 탭 메뉴의 통합 설정으로 옮긴다.
+  if (log.source?.startsWith('roll20') && !log.editorV2) {
+    const on = !!log.design?.mergeConsecutive;
+    for (const t of Object.keys(log.tabOptions.mergeSpeaker)) log.tabOptions.mergeSpeaker[t] = on;
+    for (const t of Object.keys(log.tabOptions.mergeTab)) log.tabOptions.mergeTab[t] = false;
+  }
+  log.editorV2 = true;
   // 예전 버전의 나레이션 설정(캐릭터별 체크 + 공통 출력 방식)을 나레이션 카드로 옮긴다.
   if (!Array.isArray(log.narrators)) {
     const old = log.design || {};

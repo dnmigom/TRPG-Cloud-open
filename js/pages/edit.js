@@ -33,7 +33,7 @@ const id = params.get('id');
 const CONFIRM_KEY = 'trpg-log:confirm-delete';
 
 let log = null;
-let mode = 'ccfolia';          // 'ccfolia' | 'roll20'
+let isRoll20 = false;          // Roll20 로그면 Roll20에만 있는 기능(숨김 메시지·내 메시지·표)도 보여요
 let panel = 'basic';
 let dirty = false;
 let list = null;
@@ -51,7 +51,7 @@ async function init() {
     app.innerHTML = `<section class="card"><p>로그를 불러오지 못했어요: ${esc(e.message)}</p></section>`;
     return;
   }
-  mode = log.source.startsWith('roll20') ? 'roll20' : 'ccfolia';
+  isRoll20 = log.source.startsWith('roll20');
   if (location.hash === '#images') panel = 'chars';
   try { charStore = (await loadCharacters()) || {}; } catch { charStore = {}; }
   try { campaigns = (await loadIndex()).map((e) => e.campaign).filter(Boolean); } catch { campaigns = []; }
@@ -105,10 +105,8 @@ function change(fn, { all = false } = {}) {
 }
 
 // ================= 화면 틀 =================
-const PANELS = {
-  ccfolia: [['basic', '기본'], ['tabs', '탭'], ['chars', '캐릭터'], ['illust', '삽화'], ['design', '디자인'], ['share', '공유·원본']],
-  roll20: [['basic', '기본'], ['bulk', '일괄 편집'], ['chars', '캐릭터'], ['design', '디자인'], ['share', '공유·원본']],
-};
+// 코코포리아·Roll20 모두 같은 편집기를 쓴다. 로그마다 다른 부분은 각 메뉴 안에서 알아서 보이거나 숨는다.
+const PANELS = [['basic', '기본'], ['tabs', '탭'], ['chars', '캐릭터'], ['illust', '삽화'], ['design', '디자인'], ['bulk', '일괄 편집'], ['share', '공유·원본']];
 
 function layout() {
   app.innerHTML = `
@@ -124,7 +122,7 @@ function layout() {
             <a class="btn small" href="read.html?id=${encodeURIComponent(id)}">📖 읽기</a>
           </div>
         </div>
-        <nav class="ed-tabs">${PANELS[mode].map(([k, l]) => `<button data-panel="${k}">${l}</button>`).join('')}</nav>
+        <nav class="ed-tabs">${PANELS.map(([k, l]) => `<button data-panel="${k}">${l}</button>`).join('')}</nav>
         <div id="ed-panel" class="ed-panel"></div>
       </aside>
       <div class="ed-resizer" title="끌어서 왼쪽 메뉴 너비 조절 (두 번 누르면 원래대로)"></div>
@@ -141,14 +139,14 @@ function layout() {
             <button class="btn small" id="fr-one" title="지금 표시된 곳 하나만 바꾸고 다음으로">바꾸기</button>
             <button class="btn small primary" id="fr-all" title="찾은 곳을 한 번에 모두 바꾸기">모두 바꾸기</button>
           </div>
-          ${mode === 'ccfolia' ? '<select id="f-tab"></select>' : ''}
-          <select id="f-who" title="${mode === 'roll20' ? '특정 캐릭터 메시지만 보기 (결과물에는 적용되지 않아요)' : '발언자'}"></select>
+          <select id="f-tab" title="특정 탭만 보기 (결과물에는 적용되지 않아요)"></select>
+          <select id="f-who" title="특정 캐릭터 메시지만 보기 (결과물에는 적용되지 않아요)"></select>
           <label class="check" title="숨긴 대사와, 캐릭터·탭 토글을 꺼서 안 보이는 대사만 보기"><input type="checkbox" id="f-hidden"> 숨긴·끈 것만</label>
-          ${mode === 'ccfolia' ? '<button id="btn-select" class="btn small">☑ 블록 선택 모드</button>' : ''}
+          <button id="btn-select" class="btn small">☑ 블록 선택 모드</button>
           <span class="meta" id="f-count"></span>
         </div>
         <div id="sel-bar" class="card sel-bar" hidden></div>
-        <div class="card log-card"><div id="messages" class="messages editing mode-${mode}" data-editing></div></div>
+        <div class="card log-card"><div id="messages" class="messages editing" data-editing></div></div>
       </section>
     </div>
     <dialog id="dlg-form" class="dialog wide"></dialog>
@@ -209,13 +207,13 @@ function setupResizer() {
 
 function drawHeader() {
   document.title = `${log.title} 편집 · ${CONFIG.SITE_TITLE}`;
-  $('#ed-source').textContent = `${log.sourceLabel} · ${mode === 'roll20' ? 'Roll20 편집' : '코코포리아 블록 편집'}`;
+  $('#ed-source').textContent = `${log.sourceLabel} · 로그 편집`;
   $('#ed-title').textContent = log.title;
   const names = speakerNames();
   const whoSel = $('#f-who');
   const cur = whoSel.value;
-  whoSel.innerHTML = `<option value="">${mode === 'roll20' ? '모두 보기 (기본값)' : '모든 발언자'}</option>`
-    + (mode === 'roll20' ? '<option value="__none__">캐릭터가 지정되지 않은 메시지</option>' : '')
+  whoSel.innerHTML = '<option value="">모든 발언자</option>'
+    + (log.messages.some((m) => m.kind === 'message' && !m.name) ? '<option value="__none__">이름 없는 메시지</option>' : '')
     + names.map((n) => `<option>${esc(n)}</option>`).join('');
   whoSel.value = [...whoSel.options].some((o) => o.value === cur) ? cur : '';
   filters.who = whoSel.value;
@@ -258,7 +256,7 @@ function drawList(keepScroll = true) {
   app.querySelector('.log-card').dataset.theme = theme;
   const items = filteredItems();
   const decorated = decorate(log, items);
-  list = renderList(box, decorated, (d) => renderBlock(log, d, { theme, edit: mode, selected }), { chunk: CONFIG.RENDER_CHUNK, initial: keep, onChunk: (h) => highlight(h, fr.term) });
+  list = renderList(box, decorated, (d) => renderBlock(log, d, { theme, edit: true, selected }), { chunk: CONFIG.RENDER_CHUNK, initial: keep, onChunk: (h) => highlight(h, fr.term) });
   if (keepScroll) window.scrollTo(0, y);
   const total = log.messages.filter((m) => m.kind === 'message').length;
   $('#f-count').textContent = items.length === log.messages.length ? `블록 ${items.length}개` : `${items.length}개 표시 / 메시지 ${total}개`;
@@ -387,15 +385,14 @@ function onListClick(e) {
   if (act === 'down') change(() => move(bid, 1));
   if (act === 'hide') change(() => { m.hidden = !m.hidden; });
   if (act === 'del') {
-    if (mode === 'roll20' && confirmDelete() && !confirm('이 메시지를 삭제할까요?')) return;
+    if (confirmDelete() && !confirm('이 블록을 삭제할까요?')) return;
     change(() => log.messages.splice(indexOfId(log, bid), 1));
   }
   if (act === 'edit') editBlock(m);
-  if (act === 'add') roll20Dialog(null, bid);
   if (ins === 'section') sectionDialog(null, bid);
   if (ins === 'image') imageDialog(null, bid);
   if (ins === 'bgm') bgmDialog(null, bid);
-  if (ins === 'message') ccfoliaDialog(null, bid);
+  if (ins === 'message') messageDialog(null, bid);
   if (!act && !ins && selected && !e.target.classList.contains('blk-check') && !e.target.closest('a,button')) {
     toggleSelected(bid, !selected.has(bid));
   }
@@ -409,10 +406,10 @@ function editBlock(m) {
   if (m.kind === 'section') return sectionDialog(m);
   if (m.kind === 'image') return imageDialog(m);
   if (m.kind === 'bgm') return bgmDialog(m);
-  return mode === 'roll20' ? roll20Dialog(m) : ccfoliaDialog(m);
+  return messageDialog(m);
 }
 
-// ================= 블록 선택 모드 (코코포리아) =================
+// ================= 블록 선택 모드 =================
 function toggleSelectMode() {
   selected = selected ? null : new Set();
   $('#btn-select').classList.toggle('primary', !!selected);
@@ -489,45 +486,79 @@ function speakerNames() {
   return names;
 }
 
-// ---------- 코코포리아: 대사 편집 / 대사 추가 ----------
-function ccfoliaDialog(m, afterId) {
+// ---------- 대사 편집 / 대사 추가 (코코포리아·Roll20 공통) ----------
+// 서식 편집: 굵게·기울임·색 등을 바로 고친다.
+// HTML 직접: Roll20의 주사위·표·꾸민 글씨처럼 복잡한 메시지는 HTML을 그대로 고친다.
+const COMPLEX_HTML = /<(table|div|img|a\s|h\d|ul|ol|iframe)\b|class="/i;
+function messageDialog(m, afterId) {
   const isNew = !m;
-  const tab = m?.tab || log.messages[indexOfId(log, afterId)]?.tab || log.tabs[0] || 'main';
-  const name = m?.name ?? log.messages[indexOfId(log, afterId)]?.name ?? '';
-  const dlg = openForm(isNew ? '대사 추가' : '블록 편집', `
+  const prev = log.messages[indexOfId(log, afterId)];
+  const tab = m?.tab || prev?.tab || log.tabs[0] || 'main';
+  const name = m?.name ?? prev?.name ?? '';
+  let htmlMode = !!m && COMPLEX_HTML.test(m.text || '');
+  const dlg = openForm(isNew ? '대사 추가' : '대사 편집', `
     <div class="row">
       <label class="inline">탭 <input type="text" id="e-tab" list="dl-tabs" value="${esc(tab)}"></label>
-      <label class="inline">발언자 <input type="text" id="e-name" list="dl-names2" value="${esc(name)}"></label>
+      <label class="inline">발언자 <input type="text" id="e-name" list="dl-names2" value="${esc(name)}" placeholder="비우면 이름 없는 메시지"></label>
       <datalist id="dl-tabs">${log.tabs.map((t) => `<option value="${esc(t)}">`).join('')}</datalist>
       <datalist id="dl-names2">${speakerNames().map((x) => `<option value="${esc(x)}">`).join('')}</datalist>
     </div>
-    <div class="rich-bar">
-      <button type="button" data-cmd="bold" title="굵게"><b>B</b></button>
-      <button type="button" data-cmd="italic" title="기울임"><i>I</i></button>
-      <button type="button" data-cmd="underline" title="밑줄"><u>U</u></button>
-      <button type="button" data-cmd="strikeThrough" title="취소선"><s>S</s></button>
-      <label title="글자색">A<input type="color" data-cmd="foreColor" value="#e05a5a"></label>
-      <label title="배경색" class="hl">A<input type="color" data-cmd="hiliteColor" value="#ffe066"></label>
-      <button type="button" data-cmd="removeFormat" title="서식 지우기">✕ 서식</button>
+    <label class="inline wide-input">이 대사에만 쓸 아바타·스탠딩 주소 <small class="meta">(비우면 캐릭터 설정을 따라요)</small>
+      <input type="text" id="e-avatar" value="${esc(m && !String(m.avatar || '').startsWith(PRIVATE_PREFIX) ? m.avatar || '' : '')}" placeholder="https://...">
+    </label>
+    <div class="seg-btns" id="e-mode">
+      <button type="button" data-m="rich">서식 편집</button><button type="button" data-m="html">HTML 직접</button>
     </div>
-    <div class="rich" contenteditable="true">${m ? displayText(m.text) : ''}</div>
+    <div class="e-rich">
+      <div class="rich-bar">
+        <button type="button" data-cmd="bold" title="굵게"><b>B</b></button>
+        <button type="button" data-cmd="italic" title="기울임"><i>I</i></button>
+        <button type="button" data-cmd="underline" title="밑줄"><u>U</u></button>
+        <button type="button" data-cmd="strikeThrough" title="취소선"><s>S</s></button>
+        <label title="글자색">A<input type="color" data-cmd="foreColor" value="#e05a5a"></label>
+        <label title="배경색" class="hl">A<input type="color" data-cmd="hiliteColor" value="#ffe066"></label>
+        <button type="button" data-cmd="removeFormat" title="서식 지우기">✕ 서식</button>
+      </div>
+      <div class="rich" contenteditable="true">${m ? displayText(m.text) : ''}</div>
+    </div>
+    <textarea class="e-html" rows="9" spellcheck="false">${esc(m?.text || '')}</textarea>
+    <p class="hint e-html-note">⚠ 주사위·표·꾸민 글씨 같은 기능이 들어 있는 메시지예요. HTML을 직접 고치면 모양이 그대로 남아요. 서식 편집으로 바꾸면 일부 모양이 사라질 수 있어요.</p>
     ${m?.roll ? `<p class="hint">주사위 결과는 그대로 유지돼요: ${esc(m.roll.result.split('\n')[0])}…</p>` : ''}
     <p class="hint">Ctrl+Enter로 확인</p>`, (d) => {
-    const text = sanitizeHTML(storeText(d.querySelector('.rich').innerHTML));
+    const text = htmlMode ? sanitizeHTML(d.querySelector('.e-html').value) : sanitizeHTML(storeText(d.querySelector('.rich').innerHTML));
     const newTab = d.querySelector('#e-tab').value.trim() || 'main';
     const newName = d.querySelector('#e-name').value.trim();
+    const av = d.querySelector('#e-avatar').value.trim();
     change(() => {
       if (isNew) {
-        insertAfter(afterId, { id: nextId(log), kind: 'message', tab: newTab, name: newName, color: '', avatar: '', text, roll: null, type: 'talk', time: '', timestamp: null, hidden: false });
+        insertAfter(afterId, { id: nextId(log), kind: 'message', tab: newTab, name: newName, color: '', avatar: av, text, roll: null, type: newName ? 'talk' : 'desc', time: '', timestamp: null, hidden: false });
       } else {
         Object.assign(m, { text, tab: newTab, name: newName });
+        // 비공개 이미지 아바타는 칸에 보이지 않으니, 칸을 건드리지 않았으면 그대로 둔다
+        if (av || !String(m.avatar || '').startsWith(PRIVATE_PREFIX)) m.avatar = av;
         if (!log.tabs.includes(newTab)) log.tabs.push(newTab);
       }
     }, { all: true });
   });
+  const showMode = () => {
+    dlg.querySelectorAll('#e-mode button').forEach((b) => b.classList.toggle('on', (b.dataset.m === 'html') === htmlMode));
+    dlg.querySelector('.e-rich').hidden = htmlMode;
+    dlg.querySelector('.e-html').hidden = !htmlMode;
+    dlg.querySelector('.e-html-note').hidden = !(htmlMode && COMPLEX_HTML.test(dlg.querySelector('.e-html').value));
+  };
+  dlg.querySelector('#e-mode').addEventListener('click', (e) => {
+    const want = e.target.dataset.m;
+    if (!want || (want === 'html') === htmlMode) return;
+    // 지금 고친 내용을 다른 쪽으로 옮긴다
+    if (want === 'html') dlg.querySelector('.e-html').value = storeText(dlg.querySelector('.rich').innerHTML);
+    else dlg.querySelector('.rich').innerHTML = displayText(sanitizeHTML(dlg.querySelector('.e-html').value));
+    htmlMode = want === 'html';
+    showMode();
+  });
+  showMode();
   setupRichBar(dlg);
   resolvePrivateImages(dlg);
-  dlg.querySelector('.rich').focus();
+  (htmlMode ? dlg.querySelector('.e-html') : dlg.querySelector('.rich')).focus();
 }
 
 function setupRichBar(dlg) {
@@ -556,56 +587,6 @@ function setupRichBar(dlg) {
     document.execCommand(inp.dataset.cmd, false, inp.value);
     save();
   }));
-}
-
-// ---------- Roll20: 메시지 편집 / 추가 ----------
-// Roll20 표기: *기울임* **굵게** ***굵게+기울임***
-function htmlToMarkup(html) {
-  const tpl = document.createElement('template');
-  tpl.innerHTML = html;
-  const simple = [...tpl.content.querySelectorAll('*')].every((el) =>
-    /^(B|STRONG|I|EM|BR)$/.test(el.tagName) && !el.attributes.length);
-  if (!simple) return null;
-  const walk = (node) => [...node.childNodes].map((n) => {
-    if (n.nodeType === 3) return n.textContent;
-    if (n.tagName === 'BR') return '\n';
-    const inner = walk(n);
-    return /^(B|STRONG)$/.test(n.tagName) ? `**${inner}**` : `*${inner}*`;
-  }).join('');
-  return walk(tpl.content);
-}
-function markupToHtml(text) {
-  return esc(text)
-    .replace(/\*\*\*([^*\n]+?)\*\*\*/g, '<strong><em>$1</em></strong>')
-    .replace(/\*\*([^*\n]+?)\*\*/g, '<strong>$1</strong>')
-    .replace(/\*([^*\n]+?)\*/g, '<em>$1</em>')
-    .replace(/\n/g, '<br>');
-}
-
-function roll20Dialog(m, afterId) {
-  const isNew = !m;
-  const markup = m ? htmlToMarkup(m.text) : '';
-  const raw = markup === null;
-  const prev = log.messages[indexOfId(log, afterId)];
-  openForm(isNew ? '메시지 추가' : '메시지 편집', `
-    <div class="form">
-      <label>캐릭터 이름 <input type="text" id="r-name" list="dl-names3" value="${esc(m ? m.name : prev?.name || '')}"></label>
-      <datalist id="dl-names3">${speakerNames().map((x) => `<option value="${esc(x)}">`).join('')}</datalist>
-      <label>아바타 이미지 URL (없으면 빈칸) <input type="text" id="r-avatar" value="${esc(m ? m.avatar : '')}"></label>
-      <label>메시지 내용 <textarea id="r-text" rows="7">${esc(raw ? m.text : markup)}</textarea></label>
-    </div>
-    ${raw
-      ? '<p class="hint warn-text">⚠ 주사위·표·꾸민 글씨 같은 Roll20 기능이 들어 있는 메시지라 HTML을 직접 고쳐요. 고친 뒤 제대로 표시되지 않을 수 있어요.</p>'
-      : '<p class="hint"><code>*기울임*</code> <code>**굵게**</code> <code>***굵게+기울임***</code> 표기를 쓸 수 있어요.</p>'}`, (d) => {
-    const val = d.querySelector('#r-text').value;
-    const text = raw ? sanitizeHTML(val) : markupToHtml(val);
-    const name = d.querySelector('#r-name').value.trim();
-    const avatar = d.querySelector('#r-avatar').value.trim();
-    change(() => {
-      if (isNew) insertAfter(afterId, { id: nextId(log), kind: 'message', tab: prev?.tab || 'main', name, color: '', avatar, text, roll: null, type: name ? 'talk' : 'desc', time: '', timestamp: null, hidden: false });
-      else Object.assign(m, { text, name, avatar });
-    }, { all: true });
-  });
 }
 
 // ---------- 분할 · 삽화 · BGM ----------
@@ -689,7 +670,10 @@ function cardPreviewHtml() {
         <b>${esc(log.title)}</b>
         ${log.subtitle ? `<div class="subtitle">${esc(log.subtitle)}</div>` : ''}
         ${log.campaign ? `<div class="meta">${esc(log.campaign)}</div>` : ''}
-        <div class="meta">${[log.gm && `GM ${esc(log.gm)}`, log.pl && `PL ${esc(log.pl)}`, dr && esc(dr)].filter(Boolean).join(' · ') || '정보를 넣으면 여기에 보여요'}</div>
+        ${log.gm || log.pl || dr ? `<dl class="card-info">
+          ${log.gm ? `<dt>GM</dt><dd>${esc(log.gm)}</dd>` : ''}
+          ${log.pl ? `<dt>PL</dt><dd>${esc(log.pl)}</dd>` : ''}
+          ${dr ? `<dt>날짜</dt><dd>${esc(dr)}</dd>` : ''}</dl>` : '<div class="meta">정보를 넣으면 여기에 보여요</div>'}
       </div>
     </div>`;
 }
@@ -747,20 +731,17 @@ function panelBasic(box) {
     <section class="panel-sec">
       <h4>💾 새 로그 기본값</h4>
       <p class="hint">지금 로그의 <b>탭</b> 메뉴 설정(탭 이름 표시·통합·탭별 종류·색·서식)과 <b>디자인</b> 메뉴 설정을,
-      앞으로 올리는 ${mode === 'roll20' ? 'Roll20' : '코코포리아'} 로그에 처음부터 적용해요. 탭별 설정은 이름이 같은 탭에 적용돼요.</p>
+      앞으로 올리는 <b>${isRoll20 ? 'Roll20' : '코코포리아'}</b> 로그에 처음부터 적용해요. 코코포리아와 Roll20은 기본값을 따로 기억해요. 탭별 설정은 이름이 같은 탭에 적용돼요.</p>
       <button class="btn small primary" id="p-remember">탭·디자인 설정을 새 로그 기본값으로 기억하기</button>
     </section>
 
     <section class="panel-sec">
       <p class="meta">메시지 ${log.messages.filter((m) => m.kind === 'message').length}개 · 원본: ${esc(log.originalName)}<br>마지막 저장 ${new Date(log.updatedAt).toLocaleString('ko-KR')}</p>
-      ${mode === 'roll20' ? `
-        <h4>개별 편집 옵션</h4>
-        <p class="hint">오른쪽 메시지에 마우스를 올리면 ↑↓ 이동, ＋ 아래에 추가, ✎ 편집, 🗑 삭제 버튼이 나와요.</p>
-        ${sw('confirm', confirmDelete(), '메시지 삭제 시 재확인', '개별 메시지를 삭제할 때 한 번 더 물어봐요.')}` : `
-        <h4>사용법</h4>
-        <p class="hint">블록에 마우스를 올리면 오른쪽 위에 ↑↓ 이동, 🙈 숨김, ✎ 편집, 🗑 삭제가 나와요.
-        블록 아래쪽에 마우스를 올리면 <b>분할 · 삽화 · BGM · 대사 추가</b> 버튼이 나와요.
-        Ctrl+Z 실행 취소, Ctrl+Y 다시 실행, Ctrl+S 저장.</p>`}
+      <h4>사용법</h4>
+      <p class="hint">블록에 마우스를 올리면 오른쪽 위에 ↑↓ 이동, 🙈 숨김, ✎ 편집, 🗑 삭제가 나와요.
+      블록 아래쪽에 마우스를 올리면 <b>분할 · 삽화 · BGM · 대사 추가</b> 버튼이 나와요.
+      Ctrl+Z 실행 취소, Ctrl+Y 다시 실행, Ctrl+S 저장.</p>
+      ${sw('confirm', confirmDelete(), '블록 삭제 시 재확인', '🗑로 블록을 지울 때 한 번 더 물어봐요. (실행 취소로 되돌릴 수도 있어요)')}
     </section>`;
 
   const refreshPreview = () => { box.querySelector('.card-preview').innerHTML = cardPreviewHtml(); resolvePrivateImages(box.querySelector('.card-preview')); };
@@ -823,7 +804,7 @@ function panelBasic(box) {
       await saveSettings(st);
       return true;
     });
-    if (ok) toast(`앞으로 올리는 ${mode === 'roll20' ? 'Roll20' : '코코포리아'} 로그에 이 탭·디자인 설정이 적용돼요.`);
+    if (ok) toast(`앞으로 올리는 ${isRoll20 ? 'Roll20' : '코코포리아'} 로그에 이 탭·디자인 설정이 적용돼요.`);
   };
   resolvePrivateImages(box);
   box.querySelector('[data-k=confirm]')?.addEventListener('change', (e) => {
@@ -1086,7 +1067,6 @@ function panelChars(box) {
 
   box.innerHTML = `
     ${failed ? `<div class="notice">⚠ 보관되지 않은 이미지가 ${failed}개 있어요. 아래 목록에서 <b>⚠ 보관 안 됨</b> 표시가 붙은 이미지를 파일로 채워 주세요.</div>` : ''}
-    ${mode === 'ccfolia' ? `
     <h4>나레이션 캐릭터</h4>
     <p class="hint">고른 캐릭터의 대사는 이름·스탠딩 없이 굵은 대사만 보여요. 여러 명을 고를 수 있고, 캐릭터마다 출력 방식을 따로 정할 수 있어요.
     <b>나레이션 출력은 메인 탭에서만 적용</b>되고, 잡담·정보·비밀 탭에서는 보통 대사처럼 보여요.</p>
@@ -1104,7 +1084,7 @@ function panelChars(box) {
           <div class="seg-btns">${NARR_STYLES.map(([k, l]) => `<button class="${n.style === k ? 'on' : ''}" data-style="${k}">${l}</button>`).join('')}</div></div>
         <label class="check"><input type="checkbox" class="switch" data-n="split"${n.split ? ' checked' : ''}> 나레이션 문단 자동 나누기</label>
       </div>`).join('')}</div>
-    <button class="btn small wide-btn" id="p-addnarr">＋ 나레이션 캐릭터 추가</button>` : ''}
+    <button class="btn small wide-btn" id="p-addnarr">＋ 나레이션 캐릭터 추가</button>
 
     <div class="row between"><h4>발언자 목록</h4>
       <button class="btn small ghost" id="p-sort">⇅ ${charSort === 'appear' ? '등장순' : '이름순'}</button></div>
@@ -1349,7 +1329,10 @@ function panelIllust(box) {
 // ---------- 디자인 ----------
 function panelDesign(box) {
   const d = log.design;
-  box.innerHTML = mode === 'ccfolia' ? `
+  // Roll20 로그에만 있는 것: 내가 쓴 메시지, 표 → 그런 내용이 있을 때만 해당 설정을 보여 준다
+  const hasMine = log.messages.some((m) => m.mine);
+  const hasTable = log.messages.some((m) => m.kind === 'message' && /<table/i.test(m.text || ''));
+  box.innerHTML = `
     <h4>테마</h4>
     <div class="seg-btns wide" id="p-theme">
       <button data-v=""${!d.theme ? ' class="on"' : ''}>보는 사람 설정</button>
@@ -1357,71 +1340,90 @@ function panelDesign(box) {
       <button data-v="light"${d.theme === 'light' ? ' class="on"' : ''}>화이트 모드</button>
     </div>
     <h4>로그 표시</h4>
-    ${sw('dividers', d.dividers, '로그 구분선 표시')}
-    ${sw('grayChat', d.grayChat, '잡담 색상을 회색으로 통일')}
-    ${sw('hideAvatar', d.hideAvatar, '스탠딩 숨김')}
+    ${sw('dividers', d.dividers, '로그 구분선 표시', '메시지 사이에 가는 선을 그어요.')}
+    ${sw('grayChat', d.grayChat, '잡담 색상을 회색으로 통일', '탭 메뉴에서 종류가 "잡담"인 탭의 글자를 회색으로 바꿔요.')}
+    ${sw('hideAvatar', d.hideAvatar, '스탠딩(아바타) 숨김')}
     ${sw('faceCrop', d.faceCrop, '얼굴 위주 크롭 (상단 1:1)')}
     ${sw('avatarNoBg', d.avatarNoBg, '스탠딩 배경 숨김')}
-    ${fontControls(d)}` : `
-    <h4>디자인 옵션</h4>
-    ${sw('dividers', !d.dividers, '구분선 삭제', '메시지 사이 구분선을 없애요.')}
-    ${sw('mineGray', d.mineGray, '내 메시지 색 통일', '내가 쓴 메시지의 배경을 회색으로 바꿔요.')}
-    ${sw('tableFit', d.tableFit, '표 너비 최적화', '표 너비가 화면 크기에 맞춰져요.')}
-    ${sw('hideAvatar', d.hideAvatar, '아바타 숨김')}
-    <h4>테마</h4>
-    <div class="seg-btns wide" id="p-theme">
-      <button data-v="light"${d.theme === 'light' ? ' class="on"' : ''}>밝게 (Roll20)</button>
-      <button data-v="dark"${d.theme === 'dark' ? ' class="on"' : ''}>어둡게</button>
-      <button data-v=""${!d.theme ? ' class="on"' : ''}>보는 사람 설정</button>
-    </div>
+    ${hasMine || hasTable ? `<h4>Roll20 로그 전용</h4>
+      ${hasMine ? sw('mineGray', d.mineGray, '내 메시지 색 통일', '내가 쓴 메시지의 배경을 회색으로 바꿔요.') : ''}
+      ${hasTable ? sw('tableFit', d.tableFit, '표 너비 최적화', '캐릭터 시트·주사위 표의 너비를 화면 크기에 맞춰요.') : ''}` : ''}
     ${fontControls(d)}`;
   box.querySelector('#p-theme').onclick = (e) => {
     const b = e.target.closest('[data-v]');
     if (b) change(() => { log.design.theme = b.dataset.v; }, { all: true });
   };
   box.querySelectorAll('.switch-row [data-k]').forEach((c) => c.onchange = () => change(() => {
-    log.design[c.dataset.k] = (mode === 'roll20' && c.dataset.k === 'dividers') ? !c.checked : c.checked;
+    log.design[c.dataset.k] = c.checked;
   }));
-  box.querySelector('#p-font').onchange = (e) => change(() => { log.design.font = e.target.value; });
+  box.querySelector('#p-font').onchange = (e) => {
+    change(() => { log.design.font = e.target.value; });
+    checkFont(box.querySelector('#p-font-status'), e.target.value);
+  };
+  checkFont(box.querySelector('#p-font-status'), d.font);
   box.querySelector('#p-size').oninput = (e) => { box.querySelector('#p-size-v').textContent = `${e.target.value}px`; };
   box.querySelector('#p-size').onchange = (e) => change(() => { log.design.fontSize = Number(e.target.value); });
+}
+// 사이트에 직접 올리는 글꼴(조선일보명조 등)은 파일이 제대로 들어 있는지 알려 준다
+async function checkFont(el, font) {
+  const f = FONTS.find((x) => x.value === font);
+  if (!el) return;
+  if (!f?.local) { el.textContent = ''; return; }
+  el.textContent = '글꼴 파일 확인 중…';
+  let ok = false;
+  try { ok = (await document.fonts.load(`16px "${font}"`, '가나다')).length > 0; } catch { ok = false; }
+  el.className = `font-status ${ok ? 'ok' : 'bad'}`;
+  el.innerHTML = ok ? `✅ ${esc(f.label)} 글꼴을 불러왔어요. 대사·이름·주사위 결과 등 로그 안의 모든 글자에 적용돼요.`
+    : `⚠ ${esc(f.label)} 글꼴 파일을 찾지 못했어요. 사이트 저장소의 <b>fonts</b> 폴더에 <b>ChosunilboNM.ttf</b>를 넣어 주세요. 파일이 없으면 기본 글꼴로 보여요.`;
 }
 function fontControls(d) {
   return `
     <h4>글꼴</h4>
     <select id="p-font">${FONTS.map((f) => `<option value="${esc(f.value)}"${d.font === f.value ? ' selected' : ''}>${esc(f.label)}</option>`).join('')}</select>
+    <p class="font-status" id="p-font-status"></p>
     <div class="row"><span class="meta">전체 크기</span><input type="range" id="p-size" min="12" max="22" value="${d.fontSize || 15}"><span id="p-size-v" class="meta">${d.fontSize || 15}px</span></div>
     <p class="hint">이 설정을 앞으로 올리는 로그에도 쓰려면 <b>기본</b> 메뉴의 "새 로그 기본값으로 기억하기"를 눌러 주세요.</p>`;
 }
 
-// ---------- 일괄 편집 (Roll20) ----------
+// ---------- 일괄 편집 ----------
 function panelBulk(box) {
   const names = speakerNames();
   const hiddenCount = log.messages.filter(isRoll20Hidden).length;
+  const myHidden = log.messages.filter((m) => m.kind === 'message' && m.hidden).length;
+  const count = (fn) => log.messages.filter((m) => m.kind === 'message' && fn(m)).length;
   box.innerHTML = `
     <h4>이미지 주소 바꾸기</h4>
-    <p class="hint">채팅 안의 이미지를 확인하고 주소를 바꿀 수 있어요.</p>
-    <button class="btn small" id="b-images">목록 보기</button>
+    <p class="hint">로그 안의 스탠딩·본문 이미지를 확인하고 바꾸는 곳은 <b>캐릭터</b> 메뉴에 있어요.</p>
+    <button class="btn small" id="b-images">캐릭터 메뉴로 가기</button>
 
     <h4>특정 캐릭터 메시지 일괄 삭제</h4>
-    <div class="row"><select id="b-who">${names.map((n) => `<option>${esc(n)}</option>`).join('')}</select>
+    <div class="row"><select id="b-who">${names.map((n) => `<option value="${esc(n)}">${esc(n)} (${count((m) => m.name === n)})</option>`).join('')}</select>
       <button class="btn small danger" id="b-delwho">삭제하기</button></div>
 
-    <h4>숨김 메시지 일괄 삭제</h4>
-    <p class="hint">Roll20에서 숨김 처리된 메시지("This message has been hidden.")를 모두 지워요. 지금 ${hiddenCount}개 있어요.</p>
-    <button class="btn small danger" id="b-delhidden" ${hiddenCount ? '' : 'disabled'}>삭제하기</button>
+    <h4>특정 탭 메시지 일괄 삭제</h4>
+    <div class="row"><select id="b-tab">${log.tabs.map((t) => `<option value="${esc(t)}">${esc(tabSetting(log, t).label)} (${count((m) => m.tab === t)})</option>`).join('')}</select>
+      <button class="btn small danger" id="b-deltab">삭제하기</button></div>
 
-    <h4>연속된 메시지 사이 구분선 삭제</h4>
-    ${sw('mergeConsecutive', log.design.mergeConsecutive, '이름·아바타 반복 없애기', '한 캐릭터가 연속으로, 또는 시간을 두고 이어서 쓴 메시지에 구분선·이름·아바타가 반복되는 부분을 없애요.')}
-    <p class="hint">실수로 지웠다면 ↶ 실행 취소로 되돌릴 수 있어요.</p>`;
+    <h4>🙈 숨긴 블록 일괄 삭제</h4>
+    <p class="hint">편집기에서 🙈로 숨긴 메시지를 모두 지워요. 지금 ${myHidden}개 있어요.</p>
+    <button class="btn small danger" id="b-delmine" ${myHidden ? '' : 'disabled'}>삭제하기</button>
+
+    ${isRoll20 || hiddenCount ? `
+    <h4>Roll20 숨김 메시지 일괄 삭제</h4>
+    <p class="hint">Roll20에서 숨김 처리된 메시지("This message has been hidden.")를 모두 지워요. 지금 ${hiddenCount}개 있어요.</p>
+    <button class="btn small danger" id="b-delhidden" ${hiddenCount ? '' : 'disabled'}>삭제하기</button>` : ''}
+
+    <p class="hint">연속된 메시지의 이름·아바타 반복 없애기는 <b>탭</b> 메뉴의 "같은 발언자 통합"에서 정해요.<br>
+    실수로 지웠다면 ↶ 실행 취소로 되돌릴 수 있어요.</p>`;
   box.querySelector('#b-images').onclick = () => { panel = 'chars'; drawPanel(); };
-  box.querySelector('#b-delwho').onclick = () => {
-    const n = box.querySelector('#b-who').value;
-    const c = log.messages.filter((m) => m.kind === 'message' && m.name === n).length;
-    if (n && confirm(`"${n}"의 메시지 ${c}개를 모두 삭제할까요?`)) change(() => { log.messages = log.messages.filter((m) => !(m.kind === 'message' && m.name === n)); }, { all: true });
+  const delWhere = (fn, what) => {
+    const c = count(fn);
+    if (c && confirm(`${what} 메시지 ${c}개를 모두 삭제할까요?`)) change(() => { log.messages = log.messages.filter((m) => !(m.kind === 'message' && fn(m))); }, { all: true });
   };
-  box.querySelector('#b-delhidden').onclick = () => change(() => { log.messages = log.messages.filter((m) => !isRoll20Hidden(m)); }, { all: true });
-  box.querySelector('[data-k=mergeConsecutive]').onchange = (e) => change(() => { log.design.mergeConsecutive = e.target.checked; });
+  box.querySelector('#b-delwho').onclick = () => { const n = box.querySelector('#b-who').value; if (n) delWhere((m) => m.name === n, `"${n}"의`); };
+  box.querySelector('#b-deltab').onclick = () => { const t = box.querySelector('#b-tab').value; if (t) delWhere((m) => m.tab === t, `"${tabSetting(log, t).label}" 탭의`); };
+  box.querySelector('#b-delmine').onclick = () => delWhere((m) => m.hidden, '숨긴');
+  box.querySelector('#b-delhidden')?.addEventListener('click', () => change(() => { log.messages = log.messages.filter((m) => !isRoll20Hidden(m)); }, { all: true }));
 }
 
 // ================= 이미지 =================

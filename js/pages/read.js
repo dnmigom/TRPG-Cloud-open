@@ -4,7 +4,7 @@ import { loadLog } from '../core/store.js';
 import { loadShared } from '../core/share.js';
 import { tabSetting } from '../core/model.js';
 import {
-  renderBlock, renderList, decorate, applyDesign, visibleBlocks, setupBgmPlayer, statusBadge, infoHtml, imgSrcAttrs, esc,
+  renderBlock, renderList, decorate, applyDesign, setLogFont, visibleBlocks, setupBgmPlayer, statusBadge, infoHtml, imgSrcAttrs, esc,
 } from '../core/render.js';
 import { resolvePrivateImages } from '../core/private-images.js';
 import { $, setupPage, getTheme, params } from '../core/ui.js';
@@ -138,6 +138,8 @@ function draw() {
   });
   const box = $('#messages');
   const theme = applyDesign(box, log, getTheme());
+  const head = document.querySelector('.reader-head');
+  if (head) setLogFont(head, log.design.font);   // 제목·정보에도 같은 글꼴
   const base = log.design.fontSize || 15;
   box.style.fontSize = `${base + fontDelta}px`;
   $('#font-v').textContent = fontDelta ? `${base + fontDelta}px (원래 ${base}px)` : `${base}px`;
