@@ -1,0 +1,147 @@
+// 로그 데이터 모양과 기본값
+//
+// log.messages 의 블록 종류 (kind)
+//   message  일반 메시지          { id, kind, tab, name, color, avatar, text, roll, type, time, timestamp, hidden, mine }
+//   section  분할(섹션 제목)      { id, kind, title }
+//   image    삽화                 { id, kind, src, width, unit }
+//   bgm      유튜브 BGM           { id, kind, url, title }
+//
+// log.speakers[이름]     { color, avatar, visible }  등장인물 설정 (비어 있으면 원래 값, visible:false면 출력에서 빠짐)
+// log.narrators          [{ name, style, split }]  나레이션 캐릭터 (여러 명, 캐릭터마다 출력 방식, 메인 탭에서만 적용)
+// log.tabSettings[탭]    { label, type, color, textColor, bold, italic, visible }
+// log.tabOptions         { showNameOn, 탭 종류별 showName, mergeSpeaker, mergeTab }
+// log.design             보기 설정
+// log.readerFilters      { tabs: [...], people: [...] }  읽기 화면에 필터 버튼으로 보여 줄 탭·인물 (편집기에서 고름)
+
+export const TAB_TYPES = { main: '메인', chat: '잡담', info: '정보', secret: '비밀' };
+
+// 로그 상태
+export const STATUSES = { planned: '예정', ongoing: '진행 중', ended: '엔딩', replay: '다회차', dropped: '파기' };
+
+// 로그 정보 (목록 카드·읽기 화면 머리말에 쓰임)
+//   subtitle  한글 제목 (선택)      cover  대표 이미지 ref
+//   gm        GM 이름              pl     PL 이름들 (쉼표로 구분)
+//   startDate / endDate  'YYYY-MM-DD'      status  STATUSES의 키 ('' = 표시 안 함)
+export const INFO_FIELDS = ['subtitle', 'cover', 'gm', 'pl', 'startDate', 'endDate', 'status'];
+
+export function guessTabType(name = '') {
+  if (/잡담|chat|other|雑談|余談/i.test(name)) return 'chat';
+  if (/정보|info|情報/i.test(name)) return 'info';
+  if (/비밀|secret|秘密|ひみつ|whisper|귓속말/i.test(name)) return 'secret';
+  return 'main';
+}
+
+export const DEFAULT_TAB_OPTIONS = {
+  showName: { main: false, chat: false, info: false, secret: true },
+  mergeSpeaker: { main: true, chat: false, info: false, secret: true },
+  mergeTab: { main: false, chat: false, info: true, secret: true },
+};
+
+export function defaultDesign(source = '') {
+  const roll20 = source.startsWith('roll20');
+  return {
+    theme: roll20 ? 'light' : '',  // '' = 보는 사람 설정을 따름
+    dividers: true,                // 메시지 사이 구분선
+    grayChat: true,                // 잡담 탭 글자 회색 통일
+    hideAvatar: false,             // 스탠딩(아바타) 숨김
+    faceCrop: false,               // 얼굴 위주 크롭 (위쪽 1:1)
+    avatarNoBg: false,             // 스탠딩 배경 숨김
+    font: '',                      // '' = 기본 글꼴
+    fontSize: 15,
+    mineGray: false,               // (Roll20) 내 메시지 색 통일
+    tableFit: false,               // (Roll20) 표 너비 최적화
+  };
+}
+
+export const FONTS = [
+  { value: '', label: '기본 글꼴' },
+  { value: 'Noto Sans KR', label: 'Noto Sans KR (본고딕)' },
+  { value: 'Noto Serif KR', label: 'Noto Serif KR (본명조)' },
+  { value: 'Nanum Gothic', label: '나눔고딕' },
+  { value: 'Nanum Myeongjo', label: '나눔명조' },
+  { value: 'Gowun Dodum', label: '고운돋움' },
+  { value: 'Gowun Batang', label: '고운바탕' },
+  { value: 'IBM Plex Sans KR', label: 'IBM Plex Sans KR' },
+  // 사이트 저장소의 fonts 폴더에 파일을 넣어 쓰는 글꼴 (fonts/README.txt 참고)
+  { value: 'ChosunilboNM', label: '조선일보명조', local: true },
+];
+
+// 예전 버전으로 저장된 로그도 새 기능을 쓸 수 있게 빈 칸을 채운다.
+export function normalizeLog(log) {
+  const seen = new Set();
+  let next = 0;
+  for (const m of log.messages) if (Number.isInteger(m.id)) next = Math.max(next, m.id + 1);
+  for (const m of log.messages) {
+    if (!Number.isInteger(m.id) || seen.has(m.id)) m.id = next++;
+    seen.add(m.id);
+    m.kind ||= 'message';
+    if (m.kind === 'message') {
+      m.text ??= '';
+      m.hidden ??= false;
+    }
+  }
+  log.tabs ||= [];
+  for (const m of log.messages) if (m.kind === 'message' && m.tab && !log.tabs.includes(m.tab)) log.tabs.push(m.tab);
+  log.speakers ||= {};
+  log.tabSettings ||= {};
+  log.tabOptions = {
+    showNameOn: log.tabOptions?.showNameOn ?? true,
+    showName: { ...DEFAULT_TAB_OPTIONS.showName, ...log.tabOptions?.showName },
+    mergeSpeaker: { ...DEFAULT_TAB_OPTIONS.mergeSpeaker, ...log.tabOptions?.mergeSpeaker },
+    mergeTab: { ...DEFAULT_TAB_OPTIONS.mergeTab, ...log.tabOptions?.mergeTab },
+  };
+  // 편집기를 하나로 합치기 전의 Roll20 로그: "이름·아바타 반복 없애기"(design.mergeConsecutive)를 탭 메뉴의 통합 설정으로 옮긴다.
+  if (log.source?.startsWith('roll20') && !log.editorV2) {
+    const on = !!log.design?.mergeConsecutive;
+    for (const t of Object.keys(log.tabOptions.mergeSpeaker)) log.tabOptions.mergeSpeaker[t] = on;
+    for (const t of Object.keys(log.tabOptions.mergeTab)) log.tabOptions.mergeTab[t] = false;
+  }
+  log.editorV2 = true;
+  // 예전 버전의 나레이션 설정(캐릭터별 체크 + 공통 출력 방식)을 나레이션 카드로 옮긴다.
+  if (!Array.isArray(log.narrators)) {
+    const old = log.design || {};
+    log.narrators = Object.entries(log.speakers).filter(([, sp]) => sp.narrator).map(([name]) => ({
+      name, style: old.narration || 'center', split: !!old.narrationSplit, inSecret: !!old.narrationInSecret,
+    }));
+  }
+  for (const sp of Object.values(log.speakers)) delete sp.narrator;
+  log.design = { ...defaultDesign(log.source), ...log.design };
+  for (const k of ['narration', 'narrationSplit', 'narrationInSecret']) delete log.design[k];
+  log.imageMap ||= {};
+  log.imagePrivacy ||= {};
+  log.failedImages ||= [];
+  for (const f of INFO_FIELDS) log[f] ??= '';
+  log.readerFilters = { tabs: [...(log.readerFilters?.tabs || [])], people: [...(log.readerFilters?.people || [])] };
+  return log;
+}
+
+export const nextId = (log) => log.messages.reduce((a, m) => Math.max(a, m.id), -1) + 1;
+export const indexOfId = (log, id) => log.messages.findIndex((m) => m.id === id);
+
+export const newNarrator = (name = '') => ({ name, style: 'center', split: false, inSecret: false });
+export const speakerVisible = (log, name) => log.speakers?.[name]?.visible !== false;
+
+export function tabSetting(log, tab) {
+  return {
+    label: tab, type: guessTabType(tab), color: '', textColor: '', bold: false, italic: false, visible: true,
+    ...(log.tabSettings?.[tab] || {}),
+  };
+}
+
+// 메시지 본문의 글자만 (검색·판별용)
+export function plainText(html) {
+  const div = document.createElement('div');
+  div.innerHTML = html || '';
+  return div.textContent || '';
+}
+
+// Roll20에서 숨김 처리된 메시지
+export const isRoll20Hidden = (m) => m.kind === 'message' && /This message has been hidden\.?/.test(plainText(m.text));
+
+// 캐릭터 이름 바꾸기: 모든 대사·설정·나레이션 카드에 함께 적용
+export function renameSpeaker(log, from, to) {
+  if (!to || from === to) return;
+  for (const m of log.messages) if (m.kind === 'message' && m.name === from) m.name = to;
+  if (log.speakers[from]) { log.speakers[to] = { ...log.speakers[from], ...(log.speakers[to] || {}) }; delete log.speakers[from]; }
+  for (const n of log.narrators) if (n.name === from) n.name = to;
+}
