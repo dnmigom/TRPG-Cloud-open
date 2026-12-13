@@ -140,7 +140,8 @@ export function decorate(log, items) {
 
 // ---------- 블록 그리기 ----------
 export const colorOf = (log, m) => log.speakers?.[m.name]?.color || m.color || '';
-export const avatarOf = (log, m) => log.speakers?.[m.name]?.avatar || m.avatar || '';
+// 캐릭터 메뉴에서 "스탠딩 없음"으로 정한 캐릭터는 공통·대사별 스탠딩 모두 안 보임 (자리는 그대로)
+export const avatarOf = (log, m) => (log.speakers?.[m.name]?.noAvatar ? '' : log.speakers?.[m.name]?.avatar || m.avatar || '');
 
 // 이름 → 이름 색 (캐릭터 설정 > 그 캐릭터의 첫 메시지 색)
 const nameColorCache = new WeakMap();

@@ -655,7 +655,12 @@ function bgmDialog(m, afterId) {
 // ================= 사이드 패널 =================
 function drawPanel() {
   app.querySelectorAll('.ed-tabs button').forEach((b) => b.classList.toggle('active', b.dataset.panel === panel));
-  const box = $('#ed-panel');
+  // 메뉴를 다시 그릴 때마다 새 상자로 바꾼다.
+  // (같은 상자에 클릭 처리기가 계속 덧붙으면, 한 번 누를 때 "지울까요?" 같은 확인 창이 여러 번 떠요)
+  const old = $('#ed-panel');
+  const box = old.cloneNode(false);
+  old.replaceWith(box);
+  box.scrollTop = old.scrollTop;
   ({ basic: panelBasic, tabs: panelTabs, chars: panelChars, illust: panelIllust, design: panelDesign, bulk: panelBulk, share: panelShare }[panel] || panelBasic)(box);
   resolvePrivateImages(box);
 }
@@ -1148,7 +1153,7 @@ function panelChars(box) {
       return `<div class="speaker${visible ? '' : ' off'}" data-name="${esc(name)}">
         <div class="row speaker-top">
           <input type="checkbox" class="switch" data-sp="visible"${visible ? ' checked' : ''} title="출력에 표시 (Alt+클릭: 이 캐릭터만)">
-          <img class="speaker-avatar" ${thumb(sp.avatar || df.avatar)} alt="">
+          ${sp.noAvatar ? '<span class="speaker-avatar none" title="스탠딩 없음">없음</span>' : `<img class="speaker-avatar" ${thumb(sp.avatar || df.avatar)} alt="">`}
           <b class="speaker-name">${esc(name)}</b>
           <button class="icon-btn" data-sp="rename" title="이름 바꾸기 (모든 대사에 적용)">✎</button>
           ${narrNames.includes(name) ? '<span class="badge">나레이션</span>' : ''}
@@ -1162,6 +1167,7 @@ function panelChars(box) {
           <label class="btn small" title="모든 대사에 같은 스탠딩: 파일 올리기">파일<input type="file" accept="image/*" data-sp="file" hidden></label>
           <button class="btn small" data-sp="pick-all" title="저장소에서 고르기">저장소에서</button>
           ${sp.avatar ? '<button class="btn small danger" data-sp="clear-avatar" title="공통 스탠딩 지우기 (대사별 스탠딩으로 돌아가요)">🗑</button>' : ''}
+          <button class="btn small${sp.noAvatar ? ' primary' : ' danger'}" data-sp="no-avatar" title="${sp.noAvatar ? '다시 스탠딩을 보여 줘요 (지정해 둔 공통·대사별 스탠딩 그대로)' : '이 캐릭터의 모든 대사를 스탠딩 없이 (자리는 비워 두고 이름·대사 위치는 그대로)'}">${sp.noAvatar ? '↺ 스탠딩 되살리기' : '🚫 스탠딩 없음'}</button>
           <button class="btn small ghost" data-sp="reset" title="색·스탠딩 덮어쓰기를 지우고 원래 로그 값으로">기본값</button>
         </div>
         <details class="standings" data-name="${esc(name)}"${openGalleries.has(name) ? ' open' : ''}>
@@ -1182,7 +1188,7 @@ function panelChars(box) {
       const e = charStore[n];
       const imgCount = Object.keys(e.images || {}).length;
       return `<li data-name="${esc(n)}"><span class="swatch" style="background:${esc(e.color || 'transparent')}"></span>
-        <b>${esc(n)}</b><span class="meta">${e.color ? '이름 색' : ''}${e.avatar ? ' · 스탠딩' : ''}${imgCount ? ` · 교체 ${imgCount}장` : ''}</span>
+        <b>${esc(n)}</b><span class="meta">${e.color ? '이름 색' : ''}${e.avatar ? ' · 스탠딩' : ''}${e.noAvatar ? ' · 스탠딩 없음' : ''}${imgCount ? ` · 교체 ${imgCount}장` : ''}</span>
         <button class="icon-btn" data-del="${esc(n)}" title="보관함에서 지우기">✕</button></li>`;
     }).join('')}</ul>`;
 
@@ -1266,6 +1272,16 @@ function panelChars(box) {
       if (chat) spOf(name).chat = true;
     }, { all: true });
     if (k === 'clear-avatar') change(() => { spOf(name).avatar = ''; recordAvatar(name, ''); }, { all: true });
+    if (k === 'no-avatar') {
+      const on = !log.speakers[name]?.noAvatar;
+      if (on && !confirm(`"${name}"의 모든 대사를 스탠딩 없이 보여 줄까요?\n(이미지 파일은 지우지 않아요. "스탠딩 되살리기"로 다시 켤 수 있어요)`)) return;
+      change(() => {
+        if (on) spOf(name).noAvatar = true; else delete spOf(name).noAvatar;
+        // 같은 캐릭터가 나오는 다른 로그에도 적용되도록 캐릭터 보관함에도 기록
+        if (on) entryOf(charStore, name).noAvatar = true; else delete entryOf(charStore, name).noAvatar;
+        storeDirty = true;
+      }, { all: true });
+    }
     if (k === 'pick-all') {
       const ref = await pickRepoImage({ fromLog: true });
       if (ref) change(() => { spOf(name).avatar = ref; recordAvatar(name, ref); }, { all: true });

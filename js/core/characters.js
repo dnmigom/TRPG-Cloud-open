@@ -36,6 +36,7 @@ export function applyStoredCharacters(log, store, { onlyMissing = true } = {}) {
     let hit = false;
     if (e.color && (!onlyMissing || !sp.color) && sp.color !== e.color) { sp.color = e.color; hit = true; }
     if (e.avatar && (!onlyMissing || !sp.avatar) && sp.avatar !== e.avatar) { sp.avatar = e.avatar; hit = true; }
+    if (e.noAvatar && !sp.noAvatar) { sp.noAvatar = true; hit = true; }
     const imgs = e.images || {};
     if (Object.keys(imgs).length) {
       for (const m of log.messages) {

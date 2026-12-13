@@ -833,3 +833,9 @@ html.sheet-open { overflow: hidden; }
 .msg-avatar.gone { visibility: hidden; background: transparent; }
 /* 읽기 화면: 상태(엔딩 등) 뱃지도 룰 색으로 */
 .reader-head.ruled .status { background: var(--rule-c); color: #fff; }
+.speaker-avatar.none { display: inline-grid; place-items: center; font-size: 10px; color: var(--muted); border: 1px dashed var(--line); background: transparent; }
+
+/* Roll20 /desc 문장: 원래 기울임(이탤릭)이 들어 있어도, 나레이션 출력 디자인이 "이탤릭"이 아니면 똑바로
+   (원본은 그대로 두고 보이는 모양만 바꾸므로, "이탤릭"을 고르면 다시 기울어져요) */
+.msg.type-desc.narr:not(.narr-italic) .msg-text,
+.msg.type-desc.narr:not(.narr-italic) .msg-text * { font-style: normal !important; }
