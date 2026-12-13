@@ -5,7 +5,8 @@
 import { esc } from '../parsers/common.js';
 
 const TAG_COLORS = 9;
-function tagColor(v) {
+const COLOR_NAMES = ['회색', '갈색', '주황', '노랑', '초록', '파랑', '보라', '분홍', '빨강'];
+export function tagColor(v) {
   let h = 0;
   for (const ch of String(v)) h = (h * 31 + ch.codePointAt(0)) >>> 0;
   return h % TAG_COLORS;
@@ -42,7 +43,9 @@ function popover(anchor, html, cls = '') {
 // cfg = {
 //   key: 저장 이름, fields: [{ key, label, icon, values(item)→[값], name?(값)→보일 이름, color?(값)→0..8, order?: [값 순서] }],
 //   sorts: [{ value, label, fn(a,b) }], search(item)→문자열, searchPlaceholder,
-//   layout: { min: 1, max: 8, label }, extra: 도구줄 왼쪽에 넣을 html, onChange()
+//   layout: { min: 1, max: 8, label }, extra: 도구줄 왼쪽에 넣을 html, onChange(),
+//   meta: { [field]: { order: [값], colors: { 값: 0..8 } } }  ← 필터 안에서 고친 옵션 순서·색 (보관함에 저장)
+//   onMetaChange(meta): 순서·색을 고쳤을 때
 // }
 export function createListTools(root, cfg) {
   const KEY = `trpg-log:tools:${cfg.key}`;
@@ -55,7 +58,15 @@ export function createListTools(root, cfg) {
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ ...st, q: undefined })); } catch { /* 무시 */ } };
   const field = (k) => cfg.fields.find((f) => f.key === k);
   const nameOf = (f, v) => (v === '' ? '(비어 있음)' : f.name ? f.name(v) : v);
-  const colorOf = (f, v) => (v === '' ? 'x' : f.color ? f.color(v) : tagColor(v));
+  const meta = cfg.meta || {};
+  const metaOf = (k) => (meta[k] ||= { order: [], colors: {} });
+  const colorOf = (f, v) => {
+    if (v === '') return 'x';
+    const c = meta[f.key]?.colors?.[v];
+    if (Number.isInteger(c)) return c;
+    return f.color ? f.color(v) : tagColor(v);
+  };
+  const metaChanged = () => cfg.onMetaChange?.(meta);
   const valuesOf = (f, it) => { const v = f.values(it).filter((x) => x !== undefined && x !== null && x !== ''); return v.length ? v : ['']; };
 
   root.innerHTML = `
@@ -78,7 +89,8 @@ export function createListTools(root, cfg) {
     // 지금은 없는 값이라도 이미 골라 둔 것은 보여 준다
     for (const fl of st.filters) if (fl.key === f.key) for (const v of fl.values) if (!count.has(v)) count.set(v, 0);
     const list = [...count.keys()];
-    const ord = f.order || [];
+    // 필터 안에서 직접 정한 순서 → 기본 순서 → 가나다
+    const ord = [...(meta[f.key]?.order || []), ...(f.order || []).filter((x) => !(meta[f.key]?.order || []).includes(x))];
     list.sort((a, b) => {
       if ((a === '') !== (b === '')) return a === '' ? 1 : -1;
       const ia = ord.indexOf(a); const ib = ord.indexOf(b);
@@ -141,12 +153,20 @@ export function createListTools(root, cfg) {
           <option value="is"${fl.not ? '' : ' selected'}>${esc(f.label)} 값과 동일한 데이터</option>
           <option value="not"${fl.not ? ' selected' : ''}>${esc(f.label)} 값과 다른 데이터</option>
         </select>
+        <button type="button" class="lt-edit" title="옵션 순서·색 편집">✎</button>
         <button type="button" class="lt-del" title="이 필터 지우기">🗑</button>
       </div>
       <input type="search" class="lt-pop-q" placeholder="옵션 찾기">
       <div class="lt-opts">${opts.length ? opts.map(({ v, n }) => `
-        <label class="lt-opt"><input type="checkbox" value="${esc(v)}"${fl.values.includes(v) ? ' checked' : ''}>
-          ${tagHtml(nameOf(f, v), colorOf(f, v))}<span class="lt-n">${n}</span></label>`).join('') : '<p class="hint">고를 값이 없어요.</p>'}</div>
+        <label class="lt-opt" data-v="${esc(v)}"${v === '' ? '' : ' draggable="false"'}>
+          <span class="lt-grip" title="끌어서 순서 바꾸기">⠿</span>
+          <input type="checkbox" value="${esc(v)}"${fl.values.includes(v) ? ' checked' : ''}>
+          ${tagHtml(nameOf(f, v), colorOf(f, v))}<span class="lt-n">${n}</span>
+          ${v === '' ? '' : `<span class="lt-edit-btns">
+            <button type="button" data-mv="-1" title="위로">↑</button><button type="button" data-mv="1" title="아래로">↓</button>
+            <button type="button" class="lt-dot t${colorOf(f, v)}" data-pal title="색 바꾸기"></button></span>`}
+        </label>`).join('') : '<p class="hint">고를 값이 없어요.</p>'}</div>
+      <p class="hint lt-edit-hint">⠿를 끌거나 ↑↓로 순서를, ● 를 눌러 색을 바꿔요. 바꾼 순서·색은 필터와 카드(엔딩 도장 등)에 쓰이고 보관함에 저장돼요.</p>
       <div class="lt-pop-foot"><button type="button" class="btn small ghost" data-a="all">모두 선택</button><button type="button" class="btn small ghost" data-a="none">모두 해제</button></div>`, 'lt-chip-pop');
     const pq = pop.querySelector('.lt-pop-q');
     pq.focus();
@@ -159,10 +179,63 @@ export function createListTools(root, cfg) {
       if (e.target.classList.contains('lt-mode')) { fl.not = e.target.value === 'not'; changed(); return; }
       if (e.target.type === 'checkbox') sync();
     });
+    // ----- 옵션 순서·색 편집 -----
+    const optsBox = pop.querySelector('.lt-opts');
+    const currentOrder = () => [...optsBox.querySelectorAll('.lt-opt')].map((l) => l.dataset.v).filter((v) => v !== '');
+    const saveOrder = () => { metaOf(f.key).order = currentOrder(); metaChanged(); cfg.onChange?.(); };
+    const setEditing = (on) => {
+      pop.classList.toggle('editing', on);
+      optsBox.querySelectorAll('.lt-opt').forEach((l) => { if (l.dataset.v !== '') l.draggable = on; });
+    };
+    pop.querySelector('.lt-edit').addEventListener('click', () => setEditing(!pop.classList.contains('editing')));
+    let dragEl = null;
+    optsBox.addEventListener('dragstart', (e) => { dragEl = e.target.closest('.lt-opt'); dragEl?.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; });
+    optsBox.addEventListener('dragover', (e) => {
+      if (!dragEl) return;
+      e.preventDefault();
+      const over = e.target.closest('.lt-opt');
+      if (!over || over === dragEl || over.dataset.v === '') return;
+      const r = over.getBoundingClientRect();
+      over.parentNode.insertBefore(dragEl, e.clientY < r.top + r.height / 2 ? over : over.nextSibling);
+    });
+    optsBox.addEventListener('dragend', () => { dragEl?.classList.remove('dragging'); dragEl = null; saveOrder(); });
     pop.addEventListener('click', (e) => {
       const a = e.target.closest('[data-a]')?.dataset.a;
       if (a) { pop.querySelectorAll('.lt-opt:not([hidden]) input').forEach((x) => { x.checked = a === 'all'; }); sync(); }
       if (e.target.closest('.lt-del')) { close(); st.filters.splice(i, 1); changed(); }
+      const mv = e.target.closest('[data-mv]');
+      if (mv) {
+        e.preventDefault();
+        const row = mv.closest('.lt-opt');
+        const sib = Number(mv.dataset.mv) < 0 ? row.previousElementSibling : row.nextElementSibling;
+        if (sib && sib.dataset.v !== '') {
+          if (Number(mv.dataset.mv) < 0) sib.before(row); else sib.after(row);
+          saveOrder();
+        }
+      }
+      const pal = e.target.closest('[data-pal]');
+      if (pal) {
+        e.preventDefault();
+        const row = pal.closest('.lt-opt');
+        const open = row.nextElementSibling?.classList.contains('lt-palette');
+        optsBox.querySelectorAll('.lt-palette').forEach((x) => x.remove());
+        if (!open) {
+          const cur = colorOf(f, row.dataset.v);
+          row.insertAdjacentHTML('afterend', `<div class="lt-palette">${Array.from({ length: 9 }, (_, k) => `<button type="button" class="lt-dot t${k}${k === cur ? ' on' : ''}" data-c="${k}" title="${COLOR_NAMES[k]}"></button>`).join('')}</div>`);
+        }
+      }
+      const c = e.target.closest('.lt-palette [data-c]');
+      if (c) {
+        const row = c.closest('.lt-palette').previousElementSibling;
+        const v = row.dataset.v;
+        const k = Number(c.dataset.c);
+        metaOf(f.key).colors[v] = k;
+        row.querySelector('.lt-tag').className = `lt-tag t${k}`;
+        row.querySelector('.lt-dot').className = `lt-dot t${k}`;
+        c.closest('.lt-palette').remove();
+        metaChanged();
+        cfg.onChange?.();
+      }
     });
   }
 
@@ -245,6 +318,8 @@ export function createListTools(root, cfg) {
       if (s?.fn) out = [...out].sort(s.fn);
       return out;
     },
+    // 옵션의 색 번호 (0~8) — 카드에서 같은 색을 쓸 때 (예: 엔딩 도장)
+    optionColor(fieldKey, v) { const f = field(fieldKey); return f ? colorOf(f, v) : tagColor(v); },
     // 카드 상자에 배치 적용
     applyLayout(box) {
       const l = lay();

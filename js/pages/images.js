@@ -2,7 +2,7 @@
 //   공개 이미지 = 공개 이미지 저장소의 images/ (CDN 주소로 어디든 붙여 넣기)
 //   비공개 이미지 = 비공개 데이터 저장소의 images/ (로그 안에서만 보임)
 import { CONFIG } from '../../config.js';
-import { getToken, listFiles, cdnUrl, REPO } from '../core/github.js';
+import { getToken, listFiles, cdnUrl, REPO, readJSON, commitFiles } from '../core/github.js';
 import { uploadFiles, PRIVATE_PREFIX } from '../core/images.js';
 import { esc, imgSrcAttrs } from '../core/render.js';
 import { resolvePrivateImages } from '../core/private-images.js';
@@ -21,6 +21,15 @@ const extOf = (p) => p.split('.').pop().toLowerCase().replace('jpeg', 'jpg');
 
 let images = [];
 let tools;
+// 이미지 그룹: 비공개 데이터 저장소의 image-groups.json
+//   { groups: [{ id, name, color }], assign: { "pub:images/..." | "priv:images/...": [그룹 id] } }
+const GROUPS_PATH = 'image-groups.json';
+let groups = { groups: [], assign: {} };
+let activeGroup = '';          // '' = 전체, '__none__' = 그룹 없음
+let selecting = false;
+const picked = new Set();      // 고른 이미지 key
+const keyOf = (im) => `${im.privacy === 'public' ? 'pub' : 'priv'}:${im.path}`;
+const groupsOf = (im) => groups.assign[keyOf(im)] || [];
 
 if (!getToken()) {
   app.innerHTML = `
@@ -36,13 +45,16 @@ if (!getToken()) {
         <button class="btn primary" id="btn-upload">+ 이미지 올리기</button>
       </div>
       <p class="hint">🔓 공개 이미지는 주소를 복사해 티스토리 등 어디에나 붙여 넣을 수 있어요. 🔒 비공개 이미지는 이 보관함의 로그 안에서만 보여요.</p>
+      <div class="group-tabs" id="group-tabs"></div>
       <div id="tools"></div>
+      <div class="sel-bar" id="sel-bar" hidden></div>
     </section>
     <div id="cards" class="cards view-images"><p class="hint">불러오는 중…</p></div>`;
   tools = createListTools($('#tools'), {
     key: 'images',
     searchPlaceholder: '파일 이름 검색',
-    search: (im) => im.path,
+    search: (im) => `${im.path} ${groupsOf(im).map((g) => groups.groups.find((x) => x.id === g)?.name || '').join(' ')}`,
+    extra: '<button type="button" class="btn small" id="btn-select">☑ 여러 장 고르기</button>',
     fields: [
       { key: 'privacy', label: '공개 범위', icon: '🔒', values: (im) => [im.privacy], name: (v) => (v === 'public' ? '공개' : '비공개'), color: (v) => (v === 'public' ? 4 : 0), order: ['public', 'private'] },
       { key: 'ext', label: '형식', icon: '🖼', values: (im) => [im.ext], name: (v) => v.toUpperCase() },
@@ -58,11 +70,14 @@ if (!getToken()) {
     onChange: () => draw(),
   });
   $('#btn-upload').addEventListener('click', openUpload);
+  $('#btn-select').addEventListener('click', () => { selecting = !selecting; picked.clear(); draw(); });
   load();
 }
 
 async function load() {
   try {
+    groups = (await readJSON(REPO.data, GROUPS_PATH, null).catch(() => null)) || { groups: [], assign: {} };
+    groups.groups ||= []; groups.assign ||= {};
     const [pub, priv] = await Promise.all([
       listFiles(REPO.images, 'images/').catch((e) => { toast(`공개 이미지 저장소: ${e.message}`, true); return null; }),
       listFiles(REPO.data, 'images/').catch((e) => { toast(`비공개 이미지: ${e.message}`, true); return null; }),
@@ -89,43 +104,218 @@ async function load() {
 
 function cardHtml(im, i) {
   const name = im.path.split('/').pop();
+  const gs = groupsOf(im).map((g) => groups.groups.find((x) => x.id === g)).filter(Boolean);
+  const on = picked.has(keyOf(im));
   return `
-    <article class="img-card" data-i="${i}">
-      <button type="button" class="img-thumb" data-a="view" title="크게 보기">
+    <article class="img-card${on ? ' picked' : ''}" data-i="${i}">
+      <button type="button" class="img-thumb" data-a="${selecting ? 'pick' : 'view'}" title="${selecting ? '고르기' : '크게 보기'}">
         <img ${imgSrcAttrs(im.ref)} alt="" loading="lazy">
         <span class="img-badge ${im.privacy}">${im.privacy === 'public' ? '🔓 공개' : '🔒 비공개'}</span>
+        ${selecting ? `<span class="img-check">${on ? '✓' : ''}</span>` : ''}
       </button>
       <div class="img-body">
         <div class="img-name" title="${esc(im.path)}">${esc(name)}</div>
         <div class="meta">${esc(im.ext.toUpperCase())} · ${fmtSize(im.size)}</div>
+        ${gs.length ? `<div class="img-groups">${gs.map((g) => `<span class="lt-tag t${g.color ?? 0}">${esc(g.name)}</span>`).join('')}</div>` : ''}
         <div class="img-actions">
           ${im.privacy === 'public'
             ? '<button type="button" class="btn small" data-a="url">주소 복사</button><button type="button" class="btn small ghost" data-a="tag" title="&lt;img&gt; 태그 복사">&lt;img&gt;</button>'
             : '<button type="button" class="btn small" data-a="view">크게 보기</button>'}
+          <button type="button" class="btn small ghost" data-a="group" title="그룹 정하기">🏷</button>
+          <button type="button" class="btn small danger" data-a="delete" title="저장소에서 지우기">🗑</button>
         </div>
       </div>
     </article>`;
 }
 
+const liveGroups = (im) => groupsOf(im).filter((g) => groups.groups.some((x) => x.id === g));
+function inGroup(im) {
+  if (!activeGroup) return true;
+  return activeGroup === '__none__' ? !liveGroups(im).length : liveGroups(im).includes(activeGroup);
+}
+
+function drawGroupTabs() {
+  const count = (fn) => images.filter(fn).length;
+  const g = groups.groups.find((x) => x.id === activeGroup);
+  $('#group-tabs').innerHTML = `
+    <button type="button" class="gtab${activeGroup === '' ? ' on' : ''}" data-g="">전체 <small>${images.length}</small></button>
+    ${groups.groups.map((x) => `<button type="button" class="gtab${activeGroup === x.id ? ' on' : ''}" data-g="${esc(x.id)}">
+      <span class="lt-dot t${x.color ?? 0}"></span>${esc(x.name)} <small>${count((im) => liveGroups(im).includes(x.id))}</small></button>`).join('')}
+    <button type="button" class="gtab${activeGroup === '__none__' ? ' on' : ''}" data-g="__none__">그룹 없음 <small>${count((im) => !liveGroups(im).length)}</small></button>
+    <button type="button" class="gtab add" data-gact="new">＋ 새 그룹</button>
+    ${g ? '<span class="gtab-tools"><button type="button" class="btn small ghost" data-gact="rename">✎ 이름</button><button type="button" class="btn small ghost" data-gact="color">🎨 색</button><button type="button" class="btn small ghost danger" data-gact="remove">그룹 삭제</button></span>' : ''}`;
+}
+
 let shown = [];
 function draw() {
   tools.setLayoutKey('images');
-  shown = tools.apply(images);
+  drawGroupTabs();
+  const inTab = images.filter(inGroup);
+  shown = tools.apply(inTab);
   $('#count').textContent = shown.length === images.length ? `${images.length}개` : `${shown.length} / ${images.length}개`;
+  $('#btn-select').classList.toggle('on', selecting);
+  const bar = $('#sel-bar');
+  bar.hidden = !selecting;
+  if (selecting) {
+    bar.innerHTML = `<b>${picked.size}장 고름</b>
+      <button type="button" class="btn small" data-s="all">보이는 것 모두</button>
+      <button type="button" class="btn small" data-s="none">고른 것 해제</button>
+      <span class="sel-sp"></span>
+      <button type="button" class="btn small" data-s="group"${picked.size ? '' : ' disabled'}>🏷 그룹 정하기</button>
+      ${activeGroup && activeGroup !== '__none__' ? `<button type="button" class="btn small" data-s="ungroup"${picked.size ? '' : ' disabled'}>이 그룹에서 빼기</button>` : ''}
+      <button type="button" class="btn small danger" data-s="delete"${picked.size ? '' : ' disabled'}>🗑 삭제</button>
+      <button type="button" class="btn small ghost" data-s="done">끝내기</button>`;
+  }
   const box = $('#cards');
   tools.applyLayout(box);
   box.innerHTML = shown.length ? shown.map(cardHtml).join('')
-    : `<p class="hint">${images.length ? '조건에 맞는 이미지가 없어요.' : '아직 올린 이미지가 없어요. <b>+ 이미지 올리기</b>로 시작해 보세요.'}</p>`;
+    : `<p class="hint">${images.length ? (inTab.length ? '조건에 맞는 이미지가 없어요.' : '이 그룹에는 아직 이미지가 없어요. 이미지의 🏷 버튼으로 넣어 보세요.') : '아직 올린 이미지가 없어요. <b>+ 이미지 올리기</b>로 시작해 보세요.'}</p>`;
   resolvePrivateImages(box);
 }
+
+// ---------- 그룹 저장 ----------
+async function saveGroups(msg = '이미지 그룹 저장') {
+  // 지워진 그룹·이미지의 흔적은 정리
+  const ids = new Set(groups.groups.map((g) => g.id));
+  const alive = new Set(images.map(keyOf));
+  for (const [k, v] of Object.entries(groups.assign)) {
+    const keep = v.filter((g) => ids.has(g));
+    if (!keep.length || !alive.has(k)) delete groups.assign[k]; else groups.assign[k] = keep;
+  }
+  try {
+    await commitFiles(REPO.data, [{ path: GROUPS_PATH, content: JSON.stringify(groups, null, 2) }], msg);
+  } catch (e) { toast(`그룹을 저장하지 못했어요: ${e.message}`, true); }
+}
+const newGroupId = () => `g${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+function addGroup() {
+  const name = prompt('새 그룹 이름')?.trim();
+  if (!name) return null;
+  const g = { id: newGroupId(), name, color: groups.groups.length % 9 };
+  groups.groups.push(g);
+  return g;
+}
+
+// 이미지 한 장·여러 장의 그룹을 정하는 작은 창
+function groupDialog(list, anchor) {
+  document.querySelector('.lt-pop')?.dispatchEvent(new Event('lt-close'));
+  const pop = document.createElement('div');
+  pop.className = 'lt-pop group-pop';
+  const state = (g) => {
+    const n = list.filter((im) => groupsOf(im).includes(g.id)).length;
+    return n === 0 ? '' : n === list.length ? 'all' : 'some';
+  };
+  const render = () => {
+    pop.innerHTML = `<div class="lt-pop-title">${list.length > 1 ? `${list.length}장의 ` : ''}그룹</div>
+      <div class="lt-opts">${groups.groups.length ? groups.groups.map((g) => `<label class="lt-opt"><input type="checkbox" data-g="${esc(g.id)}"${state(g) === 'all' ? ' checked' : ''}>
+        <span class="lt-tag t${g.color ?? 0}">${esc(g.name)}</span></label>`).join('') : '<p class="hint">아직 그룹이 없어요.</p>'}</div>
+      <div class="lt-pop-foot"><button type="button" class="btn small" data-new>＋ 새 그룹</button><button type="button" class="btn small primary" data-ok>닫기</button></div>`;
+    pop.querySelectorAll('[data-g]').forEach((c) => { if (state(groups.groups.find((g) => g.id === c.dataset.g)) === 'some') c.indeterminate = true; });
+  };
+  render();
+  document.body.appendChild(pop);
+  const r = anchor.getBoundingClientRect();
+  pop.style.left = `${Math.max(8, Math.min(window.innerWidth - pop.offsetWidth - 8, r.left))}px`;
+  pop.style.top = `${r.bottom + pop.offsetHeight + 8 < window.innerHeight ? r.bottom + 6 : Math.max(8, r.top - pop.offsetHeight - 6)}px`;
+  let changed = false;
+  const outside = (e) => { if (!pop.contains(e.target)) close(); };
+  function close() {
+    pop.remove();
+    document.removeEventListener('pointerdown', outside, true);
+    if (changed) { saveGroups(); picked.clear(); draw(); }
+  }
+  setTimeout(() => document.addEventListener('pointerdown', outside, true), 0);
+  pop.addEventListener('lt-close', close);
+  pop.addEventListener('change', (e) => {
+    const g = e.target.dataset.g;
+    if (!g) return;
+    for (const im of list) {
+      const cur = new Set(groupsOf(im));
+      if (e.target.checked) cur.add(g); else cur.delete(g);
+      groups.assign[keyOf(im)] = [...cur];
+    }
+    changed = true;
+  });
+  pop.addEventListener('click', (e) => {
+    if (e.target.closest('[data-new]')) {
+      const g = addGroup();
+      if (g) { for (const im of list) groups.assign[keyOf(im)] = [...new Set([...groupsOf(im), g.id])]; changed = true; render(); }
+    }
+    if (e.target.closest('[data-ok]')) close();
+  });
+}
+
+// ---------- 저장소에서 지우기 ----------
+async function deleteImages(list) {
+  if (!list.length) return;
+  const pub = list.filter((im) => im.privacy === 'public');
+  const msg = `${list.length === 1 ? '이 이미지를' : `이미지 ${list.length}장을`} 저장소에서 지울까요?\n\n`
+    + '• 이 이미지를 쓰는 로그·글에서는 더 이상 보이지 않아요.\n'
+    + (pub.length ? '• 공개 이미지는 CDN에 남은 사본이 한동안(최대 며칠) 보일 수 있고, 공개 저장소의 기록(커밋 내역)에는 남아요.\n' : '')
+    + '• 지운 뒤에는 되돌릴 수 없어요.';
+  if (!confirm(msg)) return;
+  const ok = await busy(async (p) => {
+    const byRepo = [[REPO.images, pub], [REPO.data, list.filter((im) => im.privacy === 'private')]];
+    for (const [repo, items] of byRepo) {
+      if (!items.length) continue;
+      p(`${repo === REPO.images ? '공개' : '비공개'} 이미지 ${items.length}장 지우는 중…`);
+      await commitFiles(repo, items.map((im) => ({ path: im.path, delete: true })), `이미지 ${items.length}장 삭제`);
+    }
+    return true;
+  });
+  if (!ok) return;
+  const gone = new Set(list.map(keyOf));
+  const hadGroups = [...gone].some((k) => groups.assign[k]);
+  images = images.filter((im) => !gone.has(keyOf(im)));
+  for (const k of gone) picked.delete(k);
+  tools.setItems(images);
+  if (hadGroups) await saveGroups('지운 이미지를 그룹에서 정리');
+  toast(`${list.length}장을 지웠어요.`);
+  draw();
+}
+
+$('#group-tabs')?.addEventListener('click', async (e) => {
+  const tab = e.target.closest('[data-g]');
+  if (tab) { activeGroup = tab.dataset.g; picked.clear(); draw(); return; }
+  const act = e.target.closest('[data-gact]')?.dataset.gact;
+  const g = groups.groups.find((x) => x.id === activeGroup);
+  if (act === 'new') { const ng = addGroup(); if (ng) { activeGroup = ng.id; draw(); await saveGroups('이미지 그룹 추가'); } }
+  if (act === 'rename' && g) { const n = prompt('그룹 이름', g.name)?.trim(); if (n) { g.name = n; draw(); await saveGroups(); } }
+  if (act === 'color' && g) { g.color = ((g.color ?? 0) + 1) % 9; draw(); await saveGroups(); }
+  if (act === 'remove' && g && confirm(`"${g.name}" 그룹을 지울까요? (이미지는 지워지지 않아요)`)) {
+    groups.groups = groups.groups.filter((x) => x !== g);
+    activeGroup = '';
+    draw();
+    await saveGroups('이미지 그룹 삭제');
+  }
+});
+
+$('#sel-bar')?.addEventListener('click', (e) => {
+  const s = e.target.closest('[data-s]')?.dataset.s;
+  if (!s) return;
+  const pickedList = () => images.filter((im) => picked.has(keyOf(im)));
+  if (s === 'all') shown.forEach((im) => picked.add(keyOf(im)));
+  if (s === 'none') picked.clear();
+  if (s === 'done') { selecting = false; picked.clear(); }
+  if (s === 'group') return groupDialog(pickedList(), e.target);
+  if (s === 'ungroup') {
+    for (const im of pickedList()) groups.assign[keyOf(im)] = groupsOf(im).filter((x) => x !== activeGroup);
+    picked.clear();
+    saveGroups();
+  }
+  if (s === 'delete') return deleteImages(pickedList());
+  draw();
+});
 
 $('#cards')?.addEventListener('click', (e) => {
   const a = e.target.closest('[data-a]')?.dataset.a;
   if (!a) return;
   const im = shown[Number(e.target.closest('.img-card').dataset.i)];
+  if (a === 'pick') { const k = keyOf(im); if (picked.has(k)) picked.delete(k); else picked.add(k); draw(); return; }
   if (a === 'url') copyText(im.url);
   if (a === 'tag') copyText(`<img src="${im.url}" alt="">`);
   if (a === 'view') openViewer(im);
+  if (a === 'group') groupDialog([im], e.target);
+  if (a === 'delete') deleteImages([im]);
 });
 
 function openViewer(im) {
@@ -158,6 +348,7 @@ function openUpload() {
     <div class="form">
       <label>이미지 (여러 장 가능) <input type="file" id="up-files" accept="image/*" multiple></label>
       <label>공개 범위 <select id="up-privacy"><option value="public">🔓 공개</option><option value="private">🔒 비공개</option></select></label>
+      <label>그룹 <select id="up-group"><option value="">그룹 없음</option>${groups.groups.map((g) => `<option value="${esc(g.id)}"${g.id === activeGroup ? ' selected' : ''}>${esc(g.name)}</option>`).join('')}</select></label>
       <div class="row end"><button id="btn-up" class="btn primary">올리기</button></div>
     </div>
     <ul id="up-results" class="image-list"></ul>`;
@@ -168,6 +359,15 @@ function openUpload() {
     const results = await busy((p) => uploadFiles(files, privacy, p));
     if (!results) return;
     uploaded = true;
+    // 고른 그룹에 넣기
+    const gid = body.querySelector('#up-group').value;
+    if (gid) {
+      for (const r of results) {
+        const key = r.ref.startsWith(PRIVATE_PREFIX) ? `priv:${r.ref.slice(PRIVATE_PREFIX.length)}` : `pub:${decodeURIComponent((r.ref.match(/@[^/]+\/(.+)$/) || [])[1] || '')}`;
+        groups.assign[key] = [...new Set([...(groups.assign[key] || []), gid])];
+      }
+      await commitFiles(REPO.data, [{ path: GROUPS_PATH, content: JSON.stringify(groups, null, 2) }], '올린 이미지를 그룹에 넣기').catch((e) => toast(`그룹을 저장하지 못했어요: ${e.message}`, true));
+    }
     body.querySelector('#up-files').value = '';
     toast(`${results.length}장 올렸어요. 창을 닫으면 목록에 보여요.`);
     for (const r of results) {

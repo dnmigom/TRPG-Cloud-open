@@ -10,6 +10,8 @@ import { MISSING_SRC } from '../core/private-images.js';
 import { $, toast, busy, getTheme } from '../core/ui.js';
 import { STATUSES, tabSetting } from '../core/model.js';
 import { campaignFieldHtml, bindCampaignField } from '../core/campaign.js';
+import { shapeOfFile, shapeOfUrl } from '../core/cover.js';
+import { removeImage } from '../core/images.js';
 import { storeImages } from '../core/images.js';
 
 // app: 화면을 그릴 상자
@@ -22,7 +24,7 @@ export function mountUpload(app) {
       <div class="form">
         <label>로그 파일 <input type="file" id="file" accept=".html,.htm,.json"></label>
         <label>제목 <input type="text" id="title" placeholder="비워 두면 파일 이름을 써요"></label>
-        <label>한글 제목 <small>(선택 · 제목이 영어·한자일 때 작게 함께 보여요)</small><input type="text" id="subtitle" placeholder="비워 두면 표시하지 않아요"></label>
+        <label>부제목 <small>(선택 · 제목 바로 아래에 작게 보여요)</small><input type="text" id="subtitle" placeholder="비워 두면 표시하지 않아요"></label>
         <label>분류</label>
         <div id="campaign-wrap">${campaignFieldHtml('', [])}</div>
       </div>
@@ -41,7 +43,10 @@ export function mountUpload(app) {
           <div class="row">
             <select id="cover-priv"><option value="public">공개로 올리기</option><option value="private">🔒 비공개로 올리기</option></select>
             <input type="text" id="cover-url" placeholder="또는 이미지 주소">
+            <button type="button" class="btn small danger" id="cover-clear" title="고른 대표 이미지 지우기">🗑</button>
           </div>
+          <label>포스터 모양 <select id="cover-shape">
+            <option value="">자동 (이미지 비율로)</option><option value="portrait">▯ 세로형</option><option value="landscape">▭ 가로형</option></select></label>
         </div>
       </details>
       <div class="row end"><button id="btn-parse" class="btn primary">읽어 오기</button></div>
@@ -50,6 +55,7 @@ export function mountUpload(app) {
 
   if (!getToken()) toast('보관하려면 먼저 ⚙ 연결하기에서 토큰을 넣어 주세요.', true);
   let campaignField = bindCampaignField($('#campaign-wrap'));
+  $('#cover-clear').addEventListener('click', () => { $('#cover').value = ''; $('#cover-url').value = ''; });
   loadIndex().then((list) => {
     $('#campaign-wrap').innerHTML = campaignFieldHtml('', list.map((e) => e.campaign));
     campaignField = bindCampaignField($('#campaign-wrap'));
@@ -85,7 +91,7 @@ export function mountUpload(app) {
       for (const ref of collectImageRefs(log).keys()) {
         if (['external', 'embedded'].includes(refKind(ref))) choices[ref] = CONFIG.DEFAULT_IMAGE_PRIVACY;
       }
-      state = { log, embedded, bytes, file, choices, replacements: {}, applied, rf: { tabs: new Set(), people: new Set() } };
+      state = { log, embedded, bytes, file, choices, replacements: {}, removed: new Set(), applied, rf: { tabs: new Set(), people: new Set() } };
       showStep2();
     } catch (e) {
       toast(e.message, true);
@@ -144,9 +150,11 @@ export function mountUpload(app) {
         </div>
         <ul class="image-choices">
           ${refs.map((ref, i) => `
-            <li data-i="${i}">
+            <li data-i="${i}"${state.removed.has(ref) ? ' class="removed"' : ''}>
               <img src="${esc(thumbSrc(ref))}" alt="" loading="lazy">
               <div class="image-info">
+                ${state.removed.has(ref) ? `<div class="row"><span class="badge danger">🗑 지울 이미지</span><span class="meta">보관할 때 이 로그에서 빠져요</span>
+                  <button class="btn small" data-keep="${i}">되돌리기</button></div>` : ''}
                 <div class="meta">${esc(sourceText(ref))} · ${counts.get(ref)}번 사용 · ${esc(usedBy(ref))}</div>
                 <div class="seg">
                   <label><input type="radio" name="p${i}" value="public" data-ref="${i}"${choices[ref] === 'public' ? ' checked' : ''}> 공개</label>
@@ -156,6 +164,7 @@ export function mountUpload(app) {
                   ${state.replacements[ref]
                     ? `<span class="badge share">교체: ${esc(state.replacements[ref].name)}</span><button class="btn small ghost" data-undo="${i}">원래 이미지로</button>`
                     : `<label class="btn small">새 이미지로 교체<input type="file" accept="image/*" data-rep="${i}" hidden></label><span class="meta">바꾸지 않으면 원래 이미지를 보관해요</span>`}
+                  ${state.removed.has(ref) ? '' : `<button class="btn small danger" data-remove="${i}" title="이 이미지를 로그에서 빼요 (스탠딩·본문 그림·삽화 모두)">🗑 지우기</button>`}
                 </div>
               </div>
             </li>`).join('')}
@@ -187,6 +196,14 @@ export function mountUpload(app) {
       const f = inp.files[0];
       if (!f) return;
       state.replacements[refs[Number(inp.dataset.rep)]] = f;
+      showStep2();
+    }));
+    step.querySelectorAll('[data-remove]').forEach((b) => b.addEventListener('click', () => {
+      state.removed.add(refs[Number(b.dataset.remove)]);
+      showStep2();
+    }));
+    step.querySelectorAll('[data-keep]').forEach((b) => b.addEventListener('click', () => {
+      state.removed.delete(refs[Number(b.dataset.keep)]);
       showStep2();
     }));
     step.querySelectorAll('[data-undo]').forEach((b) => b.addEventListener('click', () => {
@@ -231,10 +248,16 @@ export function mountUpload(app) {
         createdAt: now,
       });
       const coverFile = $('#cover').files[0];
+      log.coverShape = $('#cover-shape').value;
       if (coverFile) {
+        if (!log.coverShape) log.coverShape = (await shapeOfFile(coverFile)) || 'portrait';
         const res = await storeImages([{ key: 'c', blob: coverFile, privacy: $('#cover-priv').value, name: coverFile.name }], progress);
         log.cover = res.c;
+      } else if (log.cover && !log.coverShape) {
+        log.coverShape = (await shapeOfUrl(log.cover)) || 'portrait';
       }
+      // 지우기로 고른 이미지는 올리지 않고 로그에서 뺀다
+      for (const ref of state.removed) { removeImage(log, ref); delete choices[ref]; delete replacements[ref]; }
       const r = await migrateImages(log, { embedded, choices, overrides: replacements, onProgress: progress });
       progress('로그를 보관하는 중…');
       await saveLog(log, '로그 추가', [{ path: log.originalPath, content: bytes }]);

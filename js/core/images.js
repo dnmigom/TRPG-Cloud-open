@@ -36,7 +36,8 @@ function eachImageIn(html, fn) {
   let changed = false;
   tpl.content.querySelectorAll('img[src]').forEach((img) => {
     const next = fn(img.getAttribute('src'), 'img');
-    if (next !== undefined && next !== img.getAttribute('src')) { img.setAttribute('src', next); changed = true; }
+    if (next === null) { img.remove(); changed = true; }
+    else if (next !== undefined && next !== img.getAttribute('src')) { img.setAttribute('src', next); changed = true; }
   });
   tpl.content.querySelectorAll('a[href]').forEach((a) => {
     const next = fn(a.getAttribute('href'), 'a');
@@ -206,6 +207,23 @@ export async function replaceWithFile(log, ref, file, privacy) {
 }
 
 // 다른 이미지 주소로 바꾸기
+// 이미지를 로그에서 빼기: 스탠딩·대표 이미지는 비우고, 삽화 블록과 본문 그림은 지운다
+export function removeImage(log, ref) {
+  if (!ref) return;
+  Object.values(log.speakers || {}).forEach((s) => { if (s.avatar === ref) s.avatar = ''; });
+  if (log.cover === ref) { log.cover = ''; log.coverShape = ''; }
+  log.messages = log.messages.filter((m) => !(m.kind === 'image' && m.src === ref));
+  for (const m of log.messages) {
+    if (m.kind && m.kind !== 'message') continue;
+    if (m.avatar === ref) m.avatar = '';
+    m.text = eachImageIn(m.text, (src) => (src === ref ? null : undefined));
+  }
+  // 다시 불러오지 않도록 원본 → 빈 값으로 기억
+  for (const [orig, cur] of Object.entries(log.imageMap || {})) if (cur === ref) log.imageMap[orig] = '';
+  if (['external', 'embedded'].includes(refKind(ref))) (log.imageMap ||= {})[ref] = '';
+  log.failedImages = (log.failedImages || []).filter((r) => r !== ref);
+}
+
 export function replaceWithUrl(log, ref, url) {
   remap(log, ref, url.trim(), log.imagePrivacy?.[ref] || 'public');
 }

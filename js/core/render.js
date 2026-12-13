@@ -2,7 +2,7 @@
 import { esc } from '../parsers/common.js';
 import { PRIVATE_PREFIX, EMBED_PREFIX } from './images.js';
 import { LOCK_SRC, MISSING_SRC, resolvePrivateImages } from './private-images.js';
-import { tabSetting, TAB_TYPES, speakerVisible, FONTS, STATUSES } from './model.js';
+import { tabSetting, TAB_TYPES, speakerVisible, FONTS, STATUSES, msgTabType, tabKey } from './model.js';
 
 export { esc };
 
@@ -114,7 +114,7 @@ export function narratorOf(log, m) {
   if (!m.name) return null;
   const n = (log.narrators || []).find((x) => x.name === m.name);
   if (!n) return null;
-  return tabSetting(log, m.tab).type === 'main' ? n : null;   // 나레이션 출력은 메인 탭에서만
+  return msgTabType(log, m) === 'main' ? n : null;   // 나레이션 출력(가운데 정렬 등)은 메인 탭에서만
 }
 export const isNarrator = (log, m) => !!narratorOf(log, m);
 
@@ -123,9 +123,9 @@ export function decorate(log, items) {
     const prev = items[i - 1];
     const d = { m, cont: false, joinPrev: false, tabBreak: false };
     if (m.kind !== 'message' || !prev || prev.kind !== 'message') return d;
-    d.tabBreak = prev.tab !== m.tab;   // 탭이 바뀌는 곳에는 항상 구분선
-    const ts = tabSetting(log, m.tab);
-    const sameTab = prev.tab === m.tab;
+    const sameTab = tabKey(log, prev) === tabKey(log, m);
+    d.tabBreak = !sameTab;   // 탭이 바뀌는 곳(잡담 캐릭터로 바뀌는 곳 포함)에는 항상 구분선
+    const ts = { type: msgTabType(log, m) };
     if (m.type === 'system' || prev.type === 'system') return d;
     // 코코포리아·Roll20 모두 탭 메뉴의 통합 설정을 따른다.
     // (Roll20의 묘사·감정 표현 메시지는 이름 없이 따로 보여서 통합하지 않는다)
@@ -174,27 +174,31 @@ function timeText(m) {
 function rollHtml(roll, color) {
   if (!roll) return '';
   const cls = roll.critical ? 'crit' : roll.fumble ? 'fumble' : roll.success ? 'success' : roll.failure ? 'failure' : '';
-  return `<div class="roll ${cls}"${color ? ` style="border-left-color:${color}"` : ''}>${roll.secret ? '<span class="roll-secret">비밀</span>' : ''}`
+  return `<div class="roll ${cls}"${color ? ` style="--roll-c:${color}"` : ''}>${roll.secret ? '<span class="roll-secret">비밀</span>' : ''}`
     + `<span class="roll-result">${esc(roll.result).replace(/\n/g, '<br>')}</span></div>`;
 }
 
 function messageHtml(log, d, { theme, embedded }) {
   const { m } = d;
   if (m.type === 'system') return systemHtml(log, m, theme);
-  const ts = tabSetting(log, m.tab);
+  const ts = { ...tabSetting(log, m.tab), type: msgTabType(log, m) };
   const narr = narratorOf(log, m);
+  // 나레이션 캐릭터의 대사는 어느 탭에서든 굵게 (나레이션 카드에서 끌 수 있어요)
+  const narrBold = !!m.name && (log.narrators || []).some((n) => n.name === m.name && n.bold !== false);
   const desc = m.type === 'desc';
   const showHead = !d.cont && !narr && !desc;
   const avatar = avatarOf(log, m);
   const tabLabel = log.tabOptions.showNameOn && log.tabOptions.showName[ts.type] && !d.joinPrev && !narr && !d.cont
     ? `<span class="msg-tab">${esc(ts.label)}</span>` : '';
-  const textStyle = [ts.bold ? 'font-weight:700' : '', ts.italic ? 'font-style:italic' : '', ts.textColor ? `color:${readableColor(ts.textColor, theme)}` : ''].filter(Boolean).join(';');
+  const textStyle = [ts.bold || narrBold ? 'font-weight:700' : '', ts.italic ? 'font-style:italic' : '', ts.textColor ? `color:${readableColor(ts.textColor, theme)}` : ''].filter(Boolean).join(';');
   const cls = [
     'msg', `type-${m.type}`, `tabtype-${ts.type}`,
     d.cont && 'cont', d.joinPrev && 'join-prev', m.mine && 'mine', isOff(log, m) && 'is-hidden',
     narr && `narr narr-${narr.style}`, narr?.split && 'narr-split',
   ].filter(Boolean).join(' ');
-  const chat = ts.type === 'chat';   // 잡담 탭: 스탠딩 없이 이름과 대사만
+  const chat = ts.type === 'chat';   // 잡담 탭·잡담 캐릭터: 스탠딩 없이 이름과 대사만
+  // 잡담에서 같은 사람이 이어서 말할 때: 안 보이는 이름 자리를 두어 첫 대사의 글 시작 위치에 맞춘다
+  const ghostLabel = chat && d.cont && log.tabOptions.showNameOn && log.tabOptions.showName[ts.type] ? `<span class="msg-tab">${esc(ts.label)}</span>` : '';
   const avatarHtml = narr || desc || chat ? ''
     : showHead && avatar ? `<img class="msg-avatar" ${imgSrcAttrs(avatar, embedded)} alt="" loading="lazy">`
     : '<div class="msg-avatar empty"></div>';
@@ -203,6 +207,7 @@ function messageHtml(log, d, { theme, embedded }) {
       ${avatarHtml}
       <div class="msg-body">
         ${tabLabel && !showHead ? `<div class="msg-head">${tabLabel}</div>` : ''}
+        ${chat && d.cont && m.name ? `<div class="msg-head ghost" aria-hidden="true"><span class="msg-name">${esc(m.name)}</span>${ghostLabel}</div>` : ''}
         ${showHead ? `<div class="msg-head">
           <span class="msg-name" style="color:${readableColor(colorOf(log, m), theme)}">${esc(m.name)}</span>
           ${tabLabel}${chat ? '' : `<span class="msg-time">${esc(timeText(m))}</span>`}</div>` : ''}

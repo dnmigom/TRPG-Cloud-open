@@ -19,10 +19,10 @@ export const TAB_TYPES = { main: '메인', chat: '잡담', info: '정보', secre
 export const STATUSES = { planned: '예정', ongoing: '진행 중', ended: '엔딩', replay: '다회차', dropped: '파기' };
 
 // 로그 정보 (목록 카드·읽기 화면 머리말에 쓰임)
-//   subtitle  한글 제목 (선택)      cover  대표 이미지 ref
+//   subtitle  부제목 (선택)      cover  대표 이미지 ref      coverShape  'portrait'(세로형) | 'landscape'(가로형)
 //   gm        GM 이름              pl     PL 이름들 (쉼표로 구분)
 //   startDate / endDate  'YYYY-MM-DD'      status  STATUSES의 키 ('' = 표시 안 함)
-export const INFO_FIELDS = ['subtitle', 'cover', 'gm', 'pl', 'startDate', 'endDate', 'status'];
+export const INFO_FIELDS = ['subtitle', 'cover', 'coverShape', 'gm', 'pl', 'startDate', 'endDate', 'status'];
 
 export function guessTabType(name = '') {
   if (/잡담|chat|other|雑談|余談/i.test(name)) return 'chat';
@@ -105,6 +105,7 @@ export function normalizeLog(log) {
     }));
   }
   for (const sp of Object.values(log.speakers)) delete sp.narrator;
+  for (const n of log.narrators) n.bold ??= true;   // 나레이션 캐릭터의 대사는 기본으로 굵게
   log.design = { ...defaultDesign(log.source), ...log.design };
   for (const k of ['narration', 'narrationSplit', 'narrationInSecret']) delete log.design[k];
   log.imageMap ||= {};
@@ -118,8 +119,16 @@ export function normalizeLog(log) {
 export const nextId = (log) => log.messages.reduce((a, m) => Math.max(a, m.id), -1) + 1;
 export const indexOfId = (log, id) => log.messages.findIndex((m) => m.id === id);
 
-export const newNarrator = (name = '') => ({ name, style: 'center', split: false, inSecret: false });
+export const newNarrator = (name = '') => ({ name, style: 'center', split: false, inSecret: false, bold: true });
 export const speakerVisible = (log, name) => log.speakers?.[name]?.visible !== false;
+
+// 이 대사를 어떤 종류의 탭으로 다룰지: "잡담 캐릭터"로 정한 캐릭터의 대사는 어느 탭에 있어도 잡담
+export const isChatSpeaker = (log, name) => !!name && !!log.speakers?.[name]?.chat;
+export function msgTabType(log, m) {
+  return isChatSpeaker(log, m.name) ? 'chat' : tabSetting(log, m.tab).type;
+}
+// 탭이 바뀌었는지 볼 때 쓰는 열쇠 (잡담 캐릭터의 대사는 따로 묶음)
+export const tabKey = (log, m) => (isChatSpeaker(log, m.name) ? `${m.tab}\u0000chat` : m.tab);
 
 export function tabSetting(log, tab) {
   return {

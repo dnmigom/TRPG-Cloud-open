@@ -5,8 +5,10 @@ import { loadIndex } from '../core/store.js';
 import { STATUSES } from '../core/model.js';
 import { esc, statusBadge, dateRange, imgSrcAttrs } from '../core/render.js';
 import { resolvePrivateImages } from '../core/private-images.js';
-import { $, setupPage, openSheet, params } from '../core/ui.js';
+import { $, setupPage, openSheet, params, toast } from '../core/ui.js';
 import { createListTools } from '../core/listtools.js';
+import { endStampHtml, STAMP_COLORS } from '../core/cover.js';
+import { loadSettings, saveSettings } from '../core/store.js';
 import { mountUpload } from './upload-view.js';
 
 setupPage('list');
@@ -54,13 +56,19 @@ const byEnd = (dir) => (x, y) => {
   return (x.endDate || x.startDate || '').localeCompare(y.endDate || y.startDate || '') * dir;
 };
 
+// 엔딩 도장 색 = 필터에서 정한 그 분류의 색
+let stampColor = () => STAMP_COLORS[8];
+const stamp = (e) => (e.status === 'ended' ? endStampHtml(e.id, stampColor(e)) : '');
+const coverHtml = (e) => (e.cover ? `<img ${imgSrcAttrs(e.cover)} alt="" loading="lazy">` : `<div class="no-cover">${esc((e.title || '?').slice(0, 1))}</div>`);
+
 function posterCard(e) {
   const href = `read.html?id=${encodeURIComponent(e.id)}`;
   return `
-    <article class="poster">
+    <article class="poster${e.coverShape === 'landscape' ? ' land' : ''}">
       <a class="poster-img" href="${href}">
-        ${e.cover ? `<img ${imgSrcAttrs(e.cover)} alt="" loading="lazy">` : `<div class="no-cover">${esc((e.title || '?').slice(0, 1))}</div>`}
+        ${coverHtml(e)}
         ${e.status ? `<div class="poster-status">${statusBadge(e.status)}</div>` : ''}
+        ${stamp(e)}
       </a>
       <div class="poster-body">
         <a class="card-title" href="${href}">${esc(e.title)}</a>
@@ -81,32 +89,27 @@ function posterCard(e) {
 
 function ticketCard(e) {
   const href = `read.html?id=${encodeURIComponent(e.id)}`;
-  const fd = (d) => esc(d.replace(/-/g, '.'));
-  const a = e.startDate;
-  const z = e.endDate;
-  // 날짜 사이에 물결(~)을 따로 한 줄로
-  const dates = a && z && a !== z ? `<div>${fd(a)}</div><div class="tilde">~</div><div>${fd(z)}</div>`
-    : a && !z ? `<div>${fd(a)}</div><div class="tilde">~</div>`
-    : !a && z ? `<div class="tilde">~</div><div>${fd(z)}</div>`
-    : a ? `<div>${fd(a)}</div>` : '';
+  const dr = dateRange(e.startDate, e.endDate);
+  // 점선 왼쪽: 가로로 긴 대표 이미지 / 오른쪽: 제목 → 부제목 → 분류 → GM → PL, 맨 아래 날짜
   return `
     <article class="ticket">
       <a class="ticket-img" href="${href}">
-        ${e.cover ? `<img ${imgSrcAttrs(e.cover)} alt="" loading="lazy">` : `<div class="no-cover">${esc((e.title || '?').slice(0, 1))}</div>`}
+        ${coverHtml(e)}
+        ${e.status ? `<div class="ticket-status">${statusBadge(e.status)}</div>` : ''}
+        ${stamp(e)}
       </a>
-      <div class="ticket-main">
-        ${e.campaign ? `<div class="meta">${esc(e.campaign)}</div>` : ''}
+      <div class="ticket-info">
         <a class="card-title" href="${href}">${esc(e.title)}</a>
         ${e.subtitle ? `<div class="subtitle">${esc(e.subtitle)}</div>` : ''}
-        <div class="ticket-people">
-          ${e.gm ? `<span><b>GM</b> ${esc(e.gm)}</span>` : ''}
-          ${e.pl ? `<span><b>PL</b> ${esc(e.pl)}</span>` : ''}
+        <dl class="card-info">
+          ${e.campaign ? `<dt>분류</dt><dd>${esc(e.campaign)}</dd>` : ''}
+          ${e.gm ? `<dt>GM</dt><dd>${esc(e.gm)}</dd>` : ''}
+          ${e.pl ? `<dt>PL</dt><dd>${esc(e.pl)}</dd>` : ''}
+        </dl>
+        <div class="ticket-foot">
+          <span class="ticket-dates">${dr ? `📅 ${esc(dr)}` : '<span class="meta">날짜 없음</span>'}</span>
+          <a class="btn small" href="edit.html?id=${encodeURIComponent(e.id)}">편집</a>
         </div>
-      </div>
-      <div class="ticket-stub">
-        ${statusBadge(e.status) || '<span class="meta">—</span>'}
-        <div class="ticket-date">${dates || '<span class="meta">날짜 없음</span>'}</div>
-        <a class="btn small" href="edit.html?id=${encodeURIComponent(e.id)}">편집</a>
       </div>
     </article>`;
 }
@@ -119,8 +122,24 @@ async function load() {
     $('#cards').innerHTML = `<p class="hint">목록을 불러오지 못했어요: ${esc(e.message)}</p>`;
     return;
   }
+  let settings = {};
+  try { settings = (await loadSettings()) || {}; } catch { settings = {}; }
+  // 필터 안에서 고친 옵션 순서·색은 보관함(settings.json)에 저장 → 다른 기기에서도 같게
+  let saveTimer = null;
+  const saveMeta = (meta) => {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(async () => {
+      try {
+        const fresh = (await loadSettings()) || {};
+        fresh.filterMeta = { ...(fresh.filterMeta || {}), list: meta };
+        await saveSettings(fresh);
+      } catch (err) { toast(`필터 순서·색을 저장하지 못했어요: ${err.message}`, true); }
+    }, 1200);
+  };
   const tools = createListTools($('#tools'), {
     key: 'list',
+    meta: settings.filterMeta?.list || {},
+    onMetaChange: saveMeta,
     searchPlaceholder: '제목·GM·PL 검색',
     extra: `<div class="seg-btns" id="view"><button data-v="poster">🖼 포스터형</button><button data-v="ticket">🎫 티켓형</button></div>`,
     search: (e) => [e.title, e.subtitle, e.campaign, e.gm, e.pl].join(' '),
@@ -144,6 +163,10 @@ async function load() {
     onChange: () => draw(),
   });
   tools.setItems(list);
+  stampColor = (e) => {
+    const c = e.campaign ? tools.optionColor('campaign', e.campaign) : 8;
+    return STAMP_COLORS[Number.isInteger(c) ? c : 8];
+  };
 
   function draw() {
     app.querySelectorAll('#view button').forEach((b) => b.classList.toggle('on', b.dataset.v === view));
@@ -156,7 +179,16 @@ async function load() {
     box.innerHTML = shown.length ? shown.map(view === 'ticket' ? ticketCard : posterCard).join('')
       : `<p class="hint">${list.length ? '조건에 맞는 로그가 없어요.' : '아직 보관한 로그가 없어요. <b>+ 로그 올리기</b>로 시작해 보세요.'}</p>`;
     resolvePrivateImages(box);
+    markOneCol();
   }
+  // 한 줄에 카드가 하나뿐이면 가로형 포스터도 한 칸만
+  const markOneCol = () => {
+    const box = $('#cards');
+    if (view !== 'poster') return box.classList.remove('one-col');
+    box.classList.add('one-col');   // 재는 동안은 한 칸씩 (두 칸짜리가 칸을 늘리지 않게)
+    box.classList.toggle('one-col', getComputedStyle(box).gridTemplateColumns.split(' ').length < 2);
+  };
+  window.addEventListener('resize', markOneCol);
   $('#view').addEventListener('click', (e) => {
     const v = e.target.closest('[data-v]')?.dataset.v;
     if (!v) return;

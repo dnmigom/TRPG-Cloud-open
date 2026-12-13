@@ -14,6 +14,7 @@ import {
 import {
   collectImageRefs, refKind, migrateImages, replaceWithFile, replaceWithUrl, retryImage, changePrivacy,
   storeImages, PRIVATE_PREFIX, EMBED_PREFIX,
+  removeImage,
 } from '../core/images.js';
 import { LOCK_SRC, MISSING_SRC, resolvePrivateImages } from '../core/private-images.js';
 import { publishShare, unpublishShare, shareUrl } from '../core/share.js';
@@ -25,6 +26,8 @@ import { applyStoredCharacters, entryOf, originalKey } from '../core/characters.
 import { countInHtml, replaceInHtml, countInText, replaceInText, highlight } from '../core/replace.js';
 import { pickColor, colorButtonHtml } from '../core/colorpicker.js';
 import { campaignFieldHtml, bindCampaignField } from '../core/campaign.js';
+import { COVER_SHAPES, shapeOfImg, endStampHtml, STAMP_COLORS } from '../core/cover.js';
+import { tagColor } from '../core/listtools.js';
 
 setupPage('edit');
 const app = $('#app');
@@ -55,6 +58,7 @@ async function init() {
   if (location.hash === '#images') panel = 'chars';
   try { charStore = (await loadCharacters()) || {}; } catch { charStore = {}; }
   try { campaigns = (await loadIndex()).map((e) => e.campaign).filter(Boolean); } catch { campaigns = []; }
+  try { campaignColors = (await loadSettings())?.filterMeta?.list?.campaign?.colors || {}; } catch { campaignColors = {}; }
   layout();
   // 캐릭터 보관함에 있는 같은 이름 캐릭터의 색·스탠딩을 자동 적용 (실행 취소 가능)
   const before = JSON.stringify(log);
@@ -663,9 +667,10 @@ const sw = (key, on, label, help = '') => `
 function cardPreviewHtml() {
   const dr = dateRange(log.startDate, log.endDate);
   return `
-    <div class="mini-poster">
+    <div class="mini-poster${log.coverShape === 'landscape' ? ' land' : ''}">
       <div class="mini-img">${log.cover ? `<img ${imgSrcAttrs(log.cover)} alt="">` : `<div class="no-cover">${esc((log.title || '?').slice(0, 1))}</div>`}
-        ${log.status ? `<div class="poster-status">${statusBadge(log.status)}</div>` : ''}</div>
+        ${log.status ? `<div class="poster-status">${statusBadge(log.status)}</div>` : ''}
+        ${log.status === 'ended' ? endStampHtml(log.id, STAMP_COLORS[log.campaign ? campaignColors[log.campaign] ?? tagColor(log.campaign) : 8]) : ''}</div>
       <div class="mini-body">
         <b>${esc(log.title)}</b>
         ${log.subtitle ? `<div class="subtitle">${esc(log.subtitle)}</div>` : ''}
@@ -685,7 +690,7 @@ function panelBasic(box) {
       <div class="card-preview">${cardPreviewHtml()}</div>
       <div class="form">
         <label>제목 <input type="text" id="p-title" value="${esc(log.title)}"></label>
-        <label>한글 제목 <small>(선택 · 제목이 영어·한자일 때 작게 함께 보여요)</small><input type="text" id="p-subtitle" value="${esc(log.subtitle)}" placeholder="비워 두면 표시하지 않아요"></label>
+        <label>부제목 <small>(선택 · 제목 바로 아래에 작게 보여요)</small><input type="text" id="p-subtitle" value="${esc(log.subtitle)}" placeholder="비워 두면 표시하지 않아요"></label>
         <label>분류</label>
         <div id="p-campaign-wrap">${campaignFieldHtml(log.campaign || '', [...campaigns, log.campaign])}</div>
         <label>상태
@@ -708,8 +713,13 @@ function panelBasic(box) {
             <div class="row">
               <button class="btn small" data-cover="url">주소로</button>
               <button class="btn small" data-cover="pick">저장소·로그에서 고르기</button>
-              ${log.cover ? '<button class="btn small ghost" data-cover="clear">지우기</button>' : ''}
+              ${log.cover ? '<button class="btn small danger" data-cover="clear">🗑 지우기</button>' : ''}
             </div>
+            <div class="row cover-shape"><span class="meta">포스터 모양</span>
+              <div class="seg-btns" id="p-shape">${Object.entries(COVER_SHAPES).map(([k, l]) => `<button type="button" data-shape="${k}" class="${(log.coverShape || 'portrait') === k ? 'on' : ''}">${k === 'portrait' ? '▯' : '▭'} ${l}</button>`).join('')}</div>
+              ${log.cover ? '<button type="button" class="btn small ghost" data-cover="auto" title="이미지의 가로·세로 비율을 보고 정해요">자동</button>' : ''}
+            </div>
+            <p class="hint">가로로 긴 이미지는 <b>가로형</b>으로 두면 목록의 포스터형에서 잘리지 않고 두 칸 너비로 보여요.</p>
           </div>
         </div>
       </div>
@@ -757,7 +767,16 @@ function panelBasic(box) {
   t.addEventListener('input', () => { if (t.value.trim()) { log.title = t.value.trim(); refreshPreview(); setDirty(); } });
   t.addEventListener('change', () => { snapshot(); log.title = t.value.trim() || log.title; setDirty(); drawHeader(); });
 
-  const setCover = (ref) => change(() => { log.cover = ref; }, { all: true });
+  // 대표 이미지를 바꾸면 가로/세로를 알아서 맞춘다 (버튼으로 다시 바꿀 수 있어요)
+  const autoShape = async () => {
+    const s = await shapeOfImg(app.querySelector('#ed-panel img.cover-thumb'));
+    if (s && s !== (log.coverShape || 'portrait')) { change(() => { log.coverShape = s; }, { all: true }); toast(`대표 이미지가 ${COVER_SHAPES[s]}이라 ${COVER_SHAPES[s]} 포스터로 바꿨어요.`); }
+  };
+  const setCover = (ref) => { change(() => { log.cover = ref; if (!ref) log.coverShape = ''; }, { all: true }); if (ref) autoShape(); };
+  box.querySelector('#p-shape').onclick = (e) => {
+    const k = e.target.closest('[data-shape]')?.dataset.shape;
+    if (k) change(() => { log.coverShape = k; }, { all: true });
+  };
   box.querySelector('#p-cover-file').onchange = async (e) => {
     const f = e.target.files[0];
     if (!f) return;
@@ -768,7 +787,8 @@ function panelBasic(box) {
     const a = e.target.dataset.cover;
     if (a === 'url') { const u = prompt('대표 이미지 주소')?.trim(); if (u) setCover(u); }
     if (a === 'pick') { const r = await pickRepoImage({ fromLog: true }); if (r) setCover(r); }
-    if (a === 'clear') setCover('');
+    if (a === 'clear' && confirm('대표 이미지를 지울까요? (저장소에 올린 이미지 파일은 그대로 남아요. 파일까지 지우려면 [이미지] 화면에서 지워 주세요)')) setCover('');
+    if (a === 'auto') { const s = await shapeOfImg(box.querySelector('img.cover-thumb')); if (s) change(() => { log.coverShape = s; }, { all: true }); else toast('이미지를 아직 불러오지 못했어요.', true); }
   };
   // 읽기 화면 필터: 체크한 순서가 아니라 로그에 나오는 순서로 저장
   const rfOrder = { tabs: () => log.tabs, people: () => speakerNames() };
@@ -897,6 +917,7 @@ function panelTabs(box) {
 let charStore = {};        // 캐릭터 보관함 (열 때 불러옴)
 let storeDirty = false;    // 보관함에 저장할 변경이 있음
 let campaigns = [];        // 다른 로그에서 쓴 분류들
+let campaignColors = {};   // 목록 필터에서 정한 분류 색 (엔딩 도장 색)
 function speakerDefaults() {
   const map = {};
   for (const m of log.messages) {
@@ -987,6 +1008,7 @@ function imageRowsHtml(key, refs, counts, { scope, name = '' }) {
             <option value="private"${pref === 'private' ? ' selected' : ''}>🔒 비공개</option>
           </select>
           <button class="btn small" data-act="pick" title="저장소에 있는 이미지 중에서 고르기">저장소에서</button>
+          <button class="btn small danger" data-act="remove" title="${scope === 'standing' ? '이 스탠딩을 대사에서 빼요' : '이 이미지를 로그에서 빼요'}">🗑 지우기</button>
         </div>
         <div class="row"><input type="text" data-act="url-input" placeholder="다른 이미지 주소로 바꾸기"><button class="btn small" data-act="url">적용</button></div>
       </div>
@@ -1008,9 +1030,17 @@ function bindImageRows(box) {
   };
   box.addEventListener('click', async (e) => {
     const act = e.target.dataset.act;
-    if (!['to-private', 'to-public', 'retry', 'url', 'pick'].includes(act)) return;
+    if (!['to-private', 'to-public', 'retry', 'url', 'pick', 'remove'].includes(act)) return;
     const t = target(e);
     if (!t) return;
+    if (act === 'remove') {
+      const msg = t.standing ? `"${t.name}"의 이 스탠딩을 지울까요? 이 스탠딩을 쓰던 대사는 스탠딩 없이 보여요.`
+        : '이 이미지를 로그에서 지울까요? 삽화 블록은 지워지고, 본문 그림·대표 이미지·스탠딩 자리는 비워져요.';
+      if (!confirm(`${msg}\n(저장소의 이미지 파일은 그대로 남아요. ↶ 실행 취소로 되돌릴 수 있어요)`)) return;
+      if (t.standing) replaceStanding(t.name, t.ref, '');
+      else change(() => removeImage(log, t.ref), { all: true });
+      return;
+    }
     if (act === 'url') {
       const url = t.li.querySelector('[data-act=url-input]').value.trim();
       if (url) apply(t, url);
@@ -1082,6 +1112,7 @@ function panelChars(box) {
         </div>
         <div class="row"><span class="meta">출력 디자인</span>
           <div class="seg-btns">${NARR_STYLES.map(([k, l]) => `<button class="${n.style === k ? 'on' : ''}" data-style="${k}">${l}</button>`).join('')}</div></div>
+        <label class="check"><input type="checkbox" class="switch" data-n="bold"${n.bold !== false ? ' checked' : ''}> 모든 대사 굵게 <small class="meta">(어느 탭에서든)</small></label>
         <label class="check"><input type="checkbox" class="switch" data-n="split"${n.split ? ' checked' : ''}> 나레이션 문단 자동 나누기</label>
       </div>`).join('')}</div>
     <button class="btn small wide-btn" id="p-addnarr">＋ 나레이션 캐릭터 추가</button>
@@ -1089,6 +1120,7 @@ function panelChars(box) {
     <div class="row between"><h4>발언자 목록</h4>
       <button class="btn small ghost" id="p-sort">⇅ ${charSort === 'appear' ? '등장순' : '이름순'}</button></div>
     <p class="hint">토글을 끄면 그 캐릭터의 대사가 미리보기·읽기 화면·공유본에서 모두 빠져요(위쪽 "숨긴·끈 것만"을 켜면 다시 볼 수 있어요). <b>Alt+클릭</b>하면 그 캐릭터만 남기고, 다시 Alt+클릭하면 모두 켜져요.<br>
+    <b>💬 잡담</b>을 켠 캐릭터의 대사는 어느 탭에 있어도 잡담으로 다뤄요. Roll20처럼 잡담 탭이 없는 로그에서 "이 캐릭터로 잡담하기"로 정해 둔 캐릭터에 쓰세요.<br>
     여기서 바꾼 <b>이름 색·스탠딩은 캐릭터 보관함에 자동으로 기록</b>되고(로그를 저장할 때 함께 저장), 같은 이름의 캐릭터가 나오는 로그에 자동으로 적용돼요.<br>
     🔒 비공개 이미지는 이 보관함에서만 보이고 공유본에서는 빠져요.</p>
     <div class="row"><input type="text" id="p-newchar" placeholder="추가할 캐릭터 이름 입력…"><button class="btn small primary" id="p-addchar">＋ 추가</button></div>
@@ -1104,6 +1136,7 @@ function panelChars(box) {
           <b class="speaker-name">${esc(name)}</b>
           <button class="icon-btn" data-sp="rename" title="이름 바꾸기 (모든 대사에 적용)">✎</button>
           ${narrNames.includes(name) ? '<span class="badge">나레이션</span>' : ''}
+          <label class="chat-toggle${sp.chat ? ' on' : ''}" title="이 캐릭터의 대사를 코코포리아의 잡담 탭처럼 다뤄요 (스탠딩 없이 이름과 대사 한 줄, 잡담 회색 등)"><input type="checkbox" data-sp="chat"${sp.chat ? ' checked' : ''}> 💬 잡담</label>
           ${charStore?.[name] ? '<span class="badge share" title="캐릭터 보관함에 있어요">📦</span>' : ''}
           <span class="meta">${df.count}개</span>
         </div>
@@ -1112,6 +1145,7 @@ function panelChars(box) {
           <input type="text" value="${esc(sp.avatar || '')}" placeholder="공통 스탠딩 주소 (비우면 대사별)" title="모든 대사에 같은 스탠딩을 쓸 때만 넣어요" data-sp="avatar">
           <label class="btn small" title="모든 대사에 같은 스탠딩: 파일 올리기">파일<input type="file" accept="image/*" data-sp="file" hidden></label>
           <button class="btn small" data-sp="pick-all" title="저장소에서 고르기">저장소에서</button>
+          ${sp.avatar ? '<button class="btn small danger" data-sp="clear-avatar" title="공통 스탠딩 지우기 (대사별 스탠딩으로 돌아가요)">🗑</button>' : ''}
           <button class="btn small ghost" data-sp="reset" title="색·스탠딩 덮어쓰기를 지우고 원래 로그 값으로">기본값</button>
         </div>
         <details class="standings" data-name="${esc(name)}"${openGalleries.has(name) ? ' open' : ''}>
@@ -1145,7 +1179,7 @@ function panelChars(box) {
       const i = Number(e.target.closest('.narr-card').dataset.i);
       const k = e.target.dataset.n;
       if (k === 'name') change(() => { log.narrators[i].name = e.target.value; }, { all: true });
-      if (k === 'split') change(() => { log.narrators[i][k] = e.target.checked; });
+      if (k === 'split' || k === 'bold') change(() => { log.narrators[i][k] = e.target.checked; });
     };
     cards.onclick = (e) => {
       const card = e.target.closest('.narr-card');
@@ -1190,7 +1224,13 @@ function panelChars(box) {
       const to = prompt(`"${name}"의 새 이름 (모든 대사에 적용돼요)`, name)?.trim();
       if (to && to !== name) change(() => renameSpeaker(log, name, to), { all: true });
     }
-    if (k === 'reset') change(() => { const v = log.speakers[name]?.visible; delete log.speakers[name]; if (v === false) spOf(name).visible = false; }, { all: true });
+    if (k === 'reset') change(() => {
+      const { visible: v, chat } = log.speakers[name] || {};
+      delete log.speakers[name];
+      if (v === false) spOf(name).visible = false;
+      if (chat) spOf(name).chat = true;
+    }, { all: true });
+    if (k === 'clear-avatar') change(() => { spOf(name).avatar = ''; recordAvatar(name, ''); }, { all: true });
     if (k === 'pick-all') {
       const ref = await pickRepoImage({ fromLog: true });
       if (ref) change(() => { spOf(name).avatar = ref; recordAvatar(name, ref); }, { all: true });
@@ -1202,6 +1242,7 @@ function panelChars(box) {
     if (!row || !k) return;
     const name = row.dataset.name;
     if (k === 'visible') change(() => { spOf(name).visible = e.target.checked; }, { all: true });
+    if (k === 'chat') change(() => { if (e.target.checked) spOf(name).chat = true; else delete spOf(name).chat; }, { all: true });
     if (k === 'color') change(() => { spOf(name).color = e.target.value; recordColor(name, e.target.value); }, { all: true });
     if (k === 'avatar') change(() => { spOf(name).avatar = e.target.value.trim(); recordAvatar(name, e.target.value.trim()); }, { all: true });
     if (k === 'file' && e.target.files[0]) {
@@ -1308,6 +1349,7 @@ function panelIllust(box) {
           <input type="number" data-w value="${m.width || 100}" min="1" style="width:76px">
           <select data-u><option value="%"${m.unit !== 'px' ? ' selected' : ''}>%</option><option value="px"${m.unit === 'px' ? ' selected' : ''}>px</option></select>
           <button class="btn small" data-go>위치로</button>
+          <button class="btn small danger" data-del title="이 삽화 블록 지우기">🗑</button>
         </div>
       </li>`).join('')}</ul>` : '<p class="hint">아직 삽화가 없어요. 블록 아래쪽에 마우스를 올려 [삽화]를 누르면 넣을 수 있어요.</p>'}`;
   box.querySelector('#p-bapply').onclick = () => {
@@ -1323,6 +1365,10 @@ function panelIllust(box) {
   });
   box.querySelector('.illust-list')?.addEventListener('click', (e) => {
     if (e.target.dataset.go !== undefined) scrollToBlock(Number(e.target.closest('li').dataset.id));
+    if (e.target.dataset.del !== undefined && (!confirmDelete() || confirm('이 삽화를 지울까요?'))) {
+      const bid = Number(e.target.closest('li').dataset.id);
+      change(() => { log.messages.splice(indexOfId(log, bid), 1); }, { all: true });
+    }
   });
 }
 
