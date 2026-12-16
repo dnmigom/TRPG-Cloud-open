@@ -1,18 +1,17 @@
 // 로그 올리기 화면 (목록 화면 위에 창으로 떠요): ① 파일 읽기 → ② 미리보기 + 이미지별 공개/비공개 선택 → ③ 보관
-import { CONFIG } from '../../config.js?v=2026.12.16-c';
-import { getToken } from '../core/github.js?v=2026.12.16-c';
-import { parseLogFile, SOURCES } from '../parsers/detect.js?v=2026.12.16-c';
-import { collectImageRefs, refKind, migrateImages, EMBED_PREFIX } from '../core/images.js?v=2026.12.16-c';
-import { loadIndex, saveLog, newLogId, loadSettings, designGroup, loadCharacters } from '../core/store.js?v=2026.12.16-c';
-import { applyStoredCharacters } from '../core/characters.js?v=2026.12.16-c';
-import { renderBlock, decorate, applyDesign, esc } from '../core/render.js?v=2026.12.16-c';
-import { MISSING_SRC } from '../core/private-images.js?v=2026.12.16-c';
-import { $, toast, busy, getTheme } from '../core/ui.js?v=2026.12.16-c';
-import { STATUSES, tabSetting, readerTabs } from '../core/model.js?v=2026.12.16-c';
-import { campaignFieldHtml, bindCampaignField } from '../core/campaign.js?v=2026.12.16-c';
-import { shapeOfFile, shapeOfUrl } from '../core/cover.js?v=2026.12.16-c';
-import { removeImage } from '../core/images.js?v=2026.12.16-c';
-import { storeImages } from '../core/images.js?v=2026.12.16-c';
+import { CONFIG } from '../../config.js?v=2026.12.16-e';
+import { getToken } from '../core/github.js?v=2026.12.16-e';
+import { parseLogFile, SOURCES } from '../parsers/detect.js?v=2026.12.16-e';
+import { collectImageRefs, refKind, migrateImages, EMBED_PREFIX } from '../core/images.js?v=2026.12.16-e';
+import { loadIndex, saveLog, newLogId, loadSettings, designGroup, loadCharacters } from '../core/store.js?v=2026.12.16-e';
+import { renderBlock, decorate, applyDesign, esc } from '../core/render.js?v=2026.12.16-e';
+import { MISSING_SRC } from '../core/private-images.js?v=2026.12.16-e';
+import { $, toast, busy, getTheme } from '../core/ui.js?v=2026.12.16-e';
+import { STATUSES, tabSetting, readerTabs } from '../core/model.js?v=2026.12.16-e';
+import { campaignFieldHtml, bindCampaignField } from '../core/campaign.js?v=2026.12.16-e';
+import { shapeOfFile, shapeOfUrl } from '../core/cover.js?v=2026.12.16-e';
+import { removeImage } from '../core/images.js?v=2026.12.16-e';
+import { storeImages } from '../core/images.js?v=2026.12.16-e';
 
 // app: 화면을 그릴 상자
 export function mountUpload(app) {
@@ -71,9 +70,7 @@ export function mountUpload(app) {
 
   let state = null; // { log, embedded, bytes, file, choices, replacements }
   let settings = {};
-  let charStore = {};
   loadSettings().then((s) => { settings = s || {}; }).catch(() => {});
-  loadCharacters().then((c) => { charStore = c || {}; }).catch(() => {});
 
   // 파일 올리기 / 코드 붙여 넣기
   let srcMode = 'file';
@@ -120,8 +117,7 @@ export function mountUpload(app) {
       } else {
         Object.assign(log.design, settings.designDefaults?.[g] || {});   // 예전 버전에서 저장한 기본값
       }
-      // 캐릭터 보관함에 있는 같은 이름 캐릭터의 이름 색·스탠딩 적용 (이미 보관된 이미지는 다시 올리지 않음)
-      const applied = applyStoredCharacters(log, charStore);
+      const applied = [];
       const choices = {};
       for (const ref of collectImageRefs(log).keys()) {
         if (['external', 'embedded'].includes(refKind(ref))) choices[ref] = CONFIG.DEFAULT_IMAGE_PRIVACY;

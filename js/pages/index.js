@@ -1,15 +1,15 @@
 // 목록 화면: 카드 (포스터형 / 티켓형)
-import { CONFIG } from '../../config.js?v=2026.12.16-c';
-import { getToken } from '../core/github.js?v=2026.12.16-c';
-import { loadIndex } from '../core/store.js?v=2026.12.16-c';
-import { STATUSES } from '../core/model.js?v=2026.12.16-c';
-import { esc, statusBadge, dateRange, imgSrcAttrs } from '../core/render.js?v=2026.12.16-c';
-import { resolvePrivateImages } from '../core/private-images.js?v=2026.12.16-c';
-import { $, setupPage, openSheet, params, toast } from '../core/ui.js?v=2026.12.16-c';
-import { createListTools } from '../core/listtools.js?v=2026.12.16-c';
-import { STAMP_COLORS as RULE_COLORS } from '../core/cover.js?v=2026.12.16-c';
-import { loadSettings, saveSettings } from '../core/store.js?v=2026.12.16-c';
-import { mountUpload } from './upload-view.js?v=2026.12.16-c';
+import { CONFIG } from '../../config.js?v=2026.12.16-e';
+import { getToken } from '../core/github.js?v=2026.12.16-e';
+import { loadIndex } from '../core/store.js?v=2026.12.16-e';
+import { STATUSES } from '../core/model.js?v=2026.12.16-e';
+import { esc, statusBadge, dateRange, imgSrcAttrs } from '../core/render.js?v=2026.12.16-e';
+import { resolvePrivateImages } from '../core/private-images.js?v=2026.12.16-e';
+import { $, setupPage, openSheet, params, toast } from '../core/ui.js?v=2026.12.16-e';
+import { createListTools } from '../core/listtools.js?v=2026.12.16-e';
+import { STAMP_COLORS as RULE_COLORS } from '../core/cover.js?v=2026.12.16-e';
+import { loadSettings, saveSettings } from '../core/store.js?v=2026.12.16-e';
+import { mountUpload } from './upload-view.js?v=2026.12.16-e';
 
 setupPage('list');
 document.title = CONFIG.SITE_TITLE;
@@ -61,7 +61,9 @@ let ruleColorOf = () => '';
 // 카드에 룰 색을 넘겨서 상태 뱃지·GM/PL 글씨도 같은 색으로
 const ruleAttr = (e) => (e.campaign ? ` ruled" style="--rule-c:${ruleColorOf(e)}"` : '"');
 const ruleHtml = (e) => (e.campaign ? `<div class="card-rule" style="color:${ruleColorOf(e)}">${esc(e.campaign)}</div>` : '');
-const coverHtml = (e) => (e.cover ? `<img ${imgSrcAttrs(e.cover)} alt="" loading="lazy">` : `<div class="no-cover">${esc((e.title || '?').slice(0, 1))}</div>`);
+// 대표 이미지 출처: 적었을 때만 왼쪽 아래에 "© 출처 All rights reserved."
+const creditHtml = (e) => (e.cover && e.coverCredit?.trim() ? `<span class="cover-credit">© ${esc(e.coverCredit.trim())} All rights reserved.</span>` : '');
+const coverHtml = (e) => (e.cover ? `<img ${imgSrcAttrs(e.cover)} alt="" loading="lazy">${creditHtml(e)}` : `<div class="no-cover">${esc((e.title || '?').slice(0, 1))}</div>`);
 
 function posterCard(e) {
   const href = `read.html?id=${encodeURIComponent(e.id)}`;

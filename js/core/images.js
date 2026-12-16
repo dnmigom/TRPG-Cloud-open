@@ -5,9 +5,9 @@
 //   private  private:images/...                                         (보관됨, 비공개)
 //   embedded ccfolia-img:해시   (코코포리아 JSON 안에 든 이미지, 아직 보관 전)
 //   external 그 밖의 주소       (아직 보관 전, 또는 보관 실패)
-import { CONFIG } from '../../config.js?v=2026.12.16-c';
-import { REPO, commitFiles, cdnUrl, isPublicImageUrl, readBytes } from './github.js?v=2026.12.16-c';
-import { EMBED_PREFIX } from '../parsers/ccfolia-json.js?v=2026.12.16-c';
+import { CONFIG } from '../../config.js?v=2026.12.16-e';
+import { REPO, commitFiles, cdnUrl, isPublicImageUrl, readBytes } from './github.js?v=2026.12.16-e';
+import { EMBED_PREFIX } from '../parsers/ccfolia-json.js?v=2026.12.16-e';
 
 export const PRIVATE_PREFIX = 'private:';
 export { EMBED_PREFIX };
@@ -188,6 +188,7 @@ export async function migrateImages(log, { embedded = {}, choices = {}, override
 }
 
 // 지금 ref를 다른 ref로 바꾸고, 원래 주소 기록(imageMap)도 함께 고친다.
+export function remapRef(log, oldRef, newRef, privacy) { remap(log, oldRef, newRef, privacy); }
 function remap(log, oldRef, newRef, privacy) {
   for (const [orig, cur] of Object.entries(log.imageMap)) {
     if (cur === oldRef) { log.imageMap[orig] = newRef; log.imagePrivacy[orig] = privacy; }

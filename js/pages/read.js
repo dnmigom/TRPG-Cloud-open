@@ -1,15 +1,15 @@
 // 읽기 화면: read.html?id=… (내 보관함) 또는 read.html?share=…#k=… (공유 링크)
-import { CONFIG } from '../../config.js?v=2026.12.16-c';
-import { loadLog, loadSettings } from '../core/store.js?v=2026.12.16-c';
-import { loadShared } from '../core/share.js?v=2026.12.16-c';
-import { tabSetting, effTab } from '../core/model.js?v=2026.12.16-c';
-import { tagColor } from '../core/listtools.js?v=2026.12.16-c';
-import { STAMP_COLORS as RULE_COLORS } from '../core/cover.js?v=2026.12.16-c';
+import { CONFIG } from '../../config.js?v=2026.12.16-e';
+import { loadLog, loadSettings } from '../core/store.js?v=2026.12.16-e';
+import { loadShared } from '../core/share.js?v=2026.12.16-e';
+import { tabSetting, effTab, sortTabs } from '../core/model.js?v=2026.12.16-e';
+import { tagColor } from '../core/listtools.js?v=2026.12.16-e';
+import { STAMP_COLORS as RULE_COLORS } from '../core/cover.js?v=2026.12.16-e';
 import {
   renderBlock, renderList, decorate, applyDesign, setLogFont, visibleBlocks, setupBgmPlayer, statusBadge, infoHtml, imgSrcAttrs, esc,
-} from '../core/render.js?v=2026.12.16-c';
-import { resolvePrivateImages } from '../core/private-images.js?v=2026.12.16-c';
-import { $, setupPage, getTheme, params } from '../core/ui.js?v=2026.12.16-c';
+} from '../core/render.js?v=2026.12.16-e';
+import { resolvePrivateImages } from '../core/private-images.js?v=2026.12.16-e';
+import { $, setupPage, getTheme, params } from '../core/ui.js?v=2026.12.16-e';
 
 const shareId = params.get('share');
 const id = params.get('id');
@@ -53,7 +53,7 @@ async function init() {
   // 편집기의 [기본] → "읽기 화면 필터"에서 고른 탭·인물만 필터 버튼으로 보여 준다.
   const presentTabs = new Set(blocks.filter((m) => m.kind === 'message').map((m) => effTab(log, m)));
   const presentNames = new Set(blocks.filter((m) => m.kind === 'message').map((m) => m.name).filter(Boolean));
-  allTabs = log.readerFilters.tabs.filter((t) => presentTabs.has(t) && tabSetting(log, t).visible);
+  allTabs = sortTabs(log.readerFilters.tabs.filter((t) => presentTabs.has(t) && tabSetting(log, t).visible));   // main → info → other → … → whisper
   allNames = log.readerFilters.people.filter((n) => presentNames.has(n));
   allTabs.forEach((t) => picked.tab.add(t));
   allNames.forEach((n) => picked.who.add(n));

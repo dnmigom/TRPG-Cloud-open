@@ -3,8 +3,22 @@
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => (
   { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+// 로그 파일 안에서 이미 한 번 바뀌어 들어온 기호(&gt; &lt; &amp; 등)를 원래 글자로 되돌린다.
+// (코코포리아 파일에 따라 부등호가 &gt; 상태로 들어 있어서, 그대로 두면 화면에 "&gt;"가 보여요)
+const ENTITY = /&(?:(gt|lt|amp|quot|apos|nbsp)|#(\d+)|#x([0-9a-f]+));/gi;
+const NAMED = { gt: '>', lt: '<', amp: '&', quot: '"', apos: "'", nbsp: '\u00a0' };
+export function decodeEntities(s) {
+  let out = String(s ?? '');
+  for (let i = 0; i < 3 && ENTITY.test(out); i++) {
+    ENTITY.lastIndex = 0;
+    out = out.replace(ENTITY, (all, name, dec, hex) => (name ? NAMED[name.toLowerCase()]
+      : String.fromCodePoint(dec ? Number(dec) : parseInt(hex, 16))));
+  }
+  return out;
+}
+
 // 일반 텍스트 → HTML (줄바꿈 유지)
-export const textToHtml = (s) => esc(s).replace(/\r?\n/g, '<br>');
+export const textToHtml = (s) => esc(decodeEntities(s)).replace(/\r?\n/g, '<br>');
 
 const REMOVE_TAGS = 'script,style,link,meta,iframe,object,embed,form,input,button,textarea,select,noscript,base';
 

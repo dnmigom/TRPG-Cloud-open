@@ -1,13 +1,14 @@
 // 이미지: 올린 이미지 전부 보기 + "이미지 올리기" 창 (imgBB 대신 쓰는 곳)
 //   공개 이미지 = 공개 이미지 저장소의 images/ (CDN 주소로 어디든 붙여 넣기)
 //   비공개 이미지 = 비공개 데이터 저장소의 images/ (로그 안에서만 보임)
-import { CONFIG } from '../../config.js?v=2026.12.16-c';
-import { getToken, listFiles, cdnUrl, REPO, readJSON, commitFiles } from '../core/github.js?v=2026.12.16-c';
-import { uploadFiles, PRIVATE_PREFIX } from '../core/images.js?v=2026.12.16-c';
-import { esc, imgSrcAttrs } from '../core/render.js?v=2026.12.16-c';
-import { resolvePrivateImages } from '../core/private-images.js?v=2026.12.16-c';
-import { createListTools } from '../core/listtools.js?v=2026.12.16-c';
-import { $, setupPage, toast, busy, copyText, openSheet } from '../core/ui.js?v=2026.12.16-c';
+import { CONFIG } from '../../config.js?v=2026.12.16-e';
+import { getToken, listFiles, cdnUrl, REPO, readJSON, commitFiles, readBytes, isPublicImageUrl } from '../core/github.js?v=2026.12.16-e';
+import { loadIndex, loadLog, saveLog } from '../core/store.js?v=2026.12.16-e';
+import { uploadFiles, PRIVATE_PREFIX, collectImageRefs, remapRef } from '../core/images.js?v=2026.12.16-e';
+import { esc, imgSrcAttrs } from '../core/render.js?v=2026.12.16-e';
+import { resolvePrivateImages } from '../core/private-images.js?v=2026.12.16-e';
+import { createListTools } from '../core/listtools.js?v=2026.12.16-e';
+import { $, setupPage, toast, busy, copyText, openSheet } from '../core/ui.js?v=2026.12.16-e';
 
 setupPage('images');
 document.title = `이미지 · ${CONFIG.SITE_TITLE}`;
@@ -122,6 +123,7 @@ function cardHtml(im, i) {
             ? '<button type="button" class="btn small" data-a="url">주소 복사</button><button type="button" class="btn small ghost" data-a="tag" title="&lt;img&gt; 태그 복사">&lt;img&gt;</button>'
             : '<button type="button" class="btn small" data-a="view">크게 보기</button>'}
           <button type="button" class="btn small ghost" data-a="group" title="그룹 정하기">🏷</button>
+          <button type="button" class="btn small ghost" data-a="move" title="${im.privacy === 'public' ? '비공개로 바꾸기' : '공개로 바꾸기'}">${im.privacy === 'public' ? '🔒' : '🔓'}</button>
           <button type="button" class="btn small danger" data-a="delete" title="저장소에서 지우기">🗑</button>
         </div>
       </div>
@@ -143,7 +145,7 @@ function drawGroupTabs() {
       <span class="lt-dot t${x.color ?? 0}"></span>${esc(x.name)} <small>${count((im) => liveGroups(im).includes(x.id))}</small></button>`).join('')}
     <button type="button" class="gtab${activeGroup === '__none__' ? ' on' : ''}" data-g="__none__">그룹 없음 <small>${count((im) => !liveGroups(im).length)}</small></button>
     <button type="button" class="gtab add" data-gact="new">＋ 새 그룹</button>
-    ${g ? '<span class="gtab-tools"><button type="button" class="btn small ghost" data-gact="rename">✎ 이름</button><button type="button" class="btn small ghost" data-gact="color">🎨 색</button><button type="button" class="btn small ghost danger" data-gact="remove">그룹 삭제</button></span>' : ''}`;
+    ${g ? '<span class="gtab-tools"><button type="button" class="btn small ghost" data-gact="left" title="그룹을 왼쪽으로">◀</button><button type="button" class="btn small ghost" data-gact="right" title="그룹을 오른쪽으로">▶</button><button type="button" class="btn small ghost" data-gact="rename">✎ 이름</button><button type="button" class="btn small ghost" data-gact="color">🎨 색</button><button type="button" class="btn small ghost danger" data-gact="remove">그룹 삭제</button></span>' : ''}`;
 }
 
 let shown = [];
@@ -163,6 +165,8 @@ function draw() {
       <span class="sel-sp"></span>
       <button type="button" class="btn small" data-s="group"${picked.size ? '' : ' disabled'}>🏷 그룹 정하기</button>
       ${activeGroup && activeGroup !== '__none__' ? `<button type="button" class="btn small" data-s="ungroup"${picked.size ? '' : ' disabled'}>이 그룹에서 빼기</button>` : ''}
+      <button type="button" class="btn small" data-s="to-private"${picked.size ? '' : ' disabled'}>🔒 비공개로</button>
+      <button type="button" class="btn small" data-s="to-public"${picked.size ? '' : ' disabled'}>🔓 공개로</button>
       <button type="button" class="btn small danger" data-s="delete"${picked.size ? '' : ' disabled'}>🗑 삭제</button>
       <button type="button" class="btn small ghost" data-s="done">끝내기</button>`;
   }
@@ -273,6 +277,68 @@ async function deleteImages(list) {
   draw();
 }
 
+// ---------- 공개 ↔ 비공개 옮기기 ----------
+// 파일을 다른 저장소로 옮기고, 그 이미지를 쓰던 로그의 주소도 모두 바꿔 준다.
+async function moveImages(list, to) {
+  if (!list.length) return toast(to === 'private' ? '고른 것 중 공개 이미지가 없어요.' : '고른 것 중 비공개 이미지가 없어요.', true);
+  const msg = `${list.length === 1 ? '이 이미지를' : `이미지 ${list.length}장을`} ${to === 'private' ? '🔒 비공개' : '🔓 공개'}로 바꿀까요?\n\n`
+    + (to === 'private'
+      ? '• 비공개 저장소로 옮겨서, 이 보관함의 로그 안에서만 보여요. 티스토리 등 다른 곳에 붙여 넣은 주소로는 더 이상 보이지 않아요.\n• 공유 링크에서도 빠져요. 공유 중인 로그는 공유 링크를 다시 만들어 주세요.\n• 공개 저장소의 기록(커밋 내역)과 CDN 사본에는 한동안 남을 수 있어요.\n'
+      : '• 공개 저장소로 옮겨서, 주소만 있으면 누구나 볼 수 있어요.\n')
+    + '• 이 이미지를 쓰는 로그의 주소는 자동으로 바꿔요.';
+  if (!confirm(msg)) return;
+  const from = to === 'private' ? REPO.images : REPO.data;
+  const dest = to === 'private' ? REPO.data : REPO.images;
+  const result = await busy(async (p) => {
+    const files = [];
+    for (const [i, im] of list.entries()) {
+      p(`이미지 읽는 중… (${i + 1}/${list.length})`);
+      files.push({ path: im.path, content: await readBytes(from, im.path) });
+    }
+    p('새 저장소에 올리는 중…');
+    const sha = await commitFiles(dest, files, `이미지 ${list.length}장을 ${to === 'private' ? '비공개' : '공개'}로`);
+    p('원래 저장소에서 지우는 중…');
+    await commitFiles(from, list.map((im) => ({ path: im.path, delete: true })), `이미지 ${list.length}장 옮김`);
+    // 로그 안의 주소 바꾸기
+    const next = new Map(list.map((im) => [im.path, to === 'private' ? PRIVATE_PREFIX + im.path : cdnUrl(REPO.images, im.path, sha)]));
+    const pathOf = (ref) => {
+      if (to === 'private' && isPublicImageUrl(ref)) {
+        try { return decodeURIComponent(ref.replace(/^https:\/\/cdn\.jsdelivr\.net\/gh\/[^/]+\/[^@]+@[^/]+\//, '')); } catch { return null; }
+      }
+      if (to === 'public' && ref.startsWith(PRIVATE_PREFIX)) return ref.slice(PRIVATE_PREFIX.length);
+      return null;
+    };
+    const index = await loadIndex();
+    let fixed = 0;
+    for (const [i, entry] of index.entries()) {
+      p(`로그의 이미지 주소 바꾸는 중… (${i + 1}/${index.length})`);
+      const log = await loadLog(entry.id);
+      let changed = false;
+      for (const ref of [...collectImageRefs(log).keys(), log.cover].filter(Boolean)) {
+        const path = pathOf(ref);
+        if (path && next.has(path)) { remapRef(log, ref, next.get(path), to); changed = true; }
+      }
+      if (changed) { await saveLog(log, '이미지 공개 범위 변경에 맞춰 주소 바꾸기'); fixed++; }
+    }
+    // 그룹도 따라가게
+    for (const im of list) {
+      const oldKey = keyOf(im);
+      const newKey = `${to === 'private' ? 'priv' : 'pub'}:${im.path}`;
+      if (groups.assign[oldKey]) { groups.assign[newKey] = groups.assign[oldKey]; delete groups.assign[oldKey]; }
+      im.privacy = to;
+      im.ref = next.get(im.path);
+      im.url = to === 'public' ? im.ref : undefined;
+    }
+    return { fixed };
+  });
+  if (!result) return;
+  await saveGroups('옮긴 이미지의 그룹 유지');
+  picked.clear();
+  tools.setItems(images);
+  draw();
+  toast(`${list.length}장을 ${to === 'private' ? '비공개' : '공개'}로 바꿨어요.${result.fixed ? ` 로그 ${result.fixed}개의 주소도 바꿨어요.` : ''}`);
+}
+
 $('#group-tabs')?.addEventListener('click', async (e) => {
   const tab = e.target.closest('[data-g]');
   if (tab) { activeGroup = tab.dataset.g; picked.clear(); draw(); return; }
@@ -280,6 +346,14 @@ $('#group-tabs')?.addEventListener('click', async (e) => {
   const g = groups.groups.find((x) => x.id === activeGroup);
   if (act === 'new') { const ng = addGroup(); if (ng) { activeGroup = ng.id; draw(); await saveGroups('이미지 그룹 추가'); } }
   if (act === 'rename' && g) { const n = prompt('그룹 이름', g.name)?.trim(); if (n) { g.name = n; draw(); await saveGroups(); } }
+  if ((act === 'left' || act === 'right') && g) {
+    const i = groups.groups.indexOf(g);
+    const j = act === 'left' ? i - 1 : i + 1;
+    if (j < 0 || j >= groups.groups.length) return;
+    [groups.groups[i], groups.groups[j]] = [groups.groups[j], groups.groups[i]];
+    draw();
+    await saveGroups('이미지 그룹 순서 변경');
+  }
   if (act === 'color' && g) { g.color = ((g.color ?? 0) + 1) % 9; draw(); await saveGroups(); }
   if (act === 'remove' && g && confirm(`"${g.name}" 그룹을 지울까요? (이미지는 지워지지 않아요)`)) {
     groups.groups = groups.groups.filter((x) => x !== g);
@@ -303,6 +377,8 @@ $('#sel-bar')?.addEventListener('click', (e) => {
     saveGroups();
   }
   if (s === 'delete') return deleteImages(pickedList());
+  if (s === 'to-private') return moveImages(pickedList().filter((im) => im.privacy === 'public'), 'private');
+  if (s === 'to-public') return moveImages(pickedList().filter((im) => im.privacy === 'private'), 'public');
   draw();
 });
 
@@ -316,6 +392,7 @@ $('#cards')?.addEventListener('click', (e) => {
   if (a === 'view') openViewer(im);
   if (a === 'group') groupDialog([im], e.target);
   if (a === 'delete') deleteImages([im]);
+  if (a === 'move') moveImages([im], im.privacy === 'public' ? 'private' : 'public');
 });
 
 function openViewer(im) {

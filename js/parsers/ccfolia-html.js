@@ -7,8 +7,8 @@
 //   </span>
 // </p>
 // 본문의 줄바꿈은 <br>이 아니라 실제 줄바꿈 문자로 들어 있다.
-import { textToHtml, styleColor, classifyRoll } from './common.js?v=2026.12.16-c';
-import { EMBED_PREFIX } from './ccfolia-json.js?v=2026.12.16-c';
+import { textToHtml, styleColor, classifyRoll, decodeEntities } from './common.js?v=2026.12.16-e';
+import { EMBED_PREFIX } from './ccfolia-json.js?v=2026.12.16-e';
 
 export function isCcfoliaHtml(doc) {
   if (isCcfoliaHtmlV2(doc)) return true;
@@ -25,7 +25,7 @@ const ROLL_RE = /^([^\n]*?\S) +(\([^\n]*?\) *＞[\s\S]*)$/;   // 일반 굴림
 export function splitRoll(text) {
   const m = text.match(MULTI_RE) || text.match(ROLL_RE);
   if (!m) return { body: text, roll: null };
-  return { body: m[1].trim(), roll: { result: m[2].trim(), secret: false, ...classifyRoll(m[2]) } };
+  return { body: m[1].trim(), roll: { result: decodeEntities(m[2]).trim(), secret: false, ...classifyRoll(decodeEntities(m[2])) } };
 }
 
 export function parseCcfoliaHtml(doc) {
@@ -35,7 +35,7 @@ export function parseCcfoliaHtml(doc) {
     const spans = [...p.children].filter((c) => c.tagName === 'SPAN');
     if (spans.length < 3) return;
     const tab = spans[0].textContent.trim().replace(/^\[|\]$/g, '').trim();
-    const name = spans[1].textContent.trim();
+    const name = decodeEntities(spans[1].textContent).trim();
     const raw = spans.slice(2).map((s) => s.textContent).join('\n')
       .replace(/^\s*\n/, '').replace(/^[ \t]+/, '').replace(/\s+$/, '');
     if (!raw && !name) return;
@@ -108,14 +108,14 @@ export function parseCcfoliaHtmlV2(doc) {
     }
 
     const speaker = art.querySelector('.speaker');
-    const name = (speaker?.textContent || '').trim();
+    const name = decodeEntities(speaker?.textContent || '').trim();
     const color = ((speaker?.getAttribute('style') || '').match(/--speaker-color\s*:\s*([^;]+)/i) || [])[1]?.trim() || '';
     const avEl = art.querySelector('.avatar');
     const avCls = avEl ? [...avEl.classList].find((c) => c.startsWith('avatar-image-')) : null;
     const rollEl = art.querySelector('.roll-result');
     let roll = null;
     if (rollEl) {
-      const result = rollEl.textContent.trim();
+      const result = decodeEntities(rollEl.textContent).trim();
       const c = rollEl.classList;
       const guess = classifyRoll(result);
       roll = {

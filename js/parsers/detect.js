@@ -1,9 +1,9 @@
 // 올린 파일이 어떤 로그인지 판별해서 공통 형식으로 바꾼다.
 // 새 형식을 지원하려면 파서 파일을 만들고 parseLogFile 안에 한 줄 추가하면 된다.
-import { isCcfoliaHtml, parseCcfoliaHtml } from './ccfolia-html.js?v=2026.12.16-c';
-import { isCcfoliaJson, parseCcfoliaJson } from './ccfolia-json.js?v=2026.12.16-c';
-import { isRoll20, parseRoll20 } from './roll20.js?v=2026.12.16-c';
-import { normalizeLog } from '../core/model.js?v=2026.12.16-c';
+import { isCcfoliaHtml, parseCcfoliaHtml } from './ccfolia-html.js?v=2026.12.16-e';
+import { isCcfoliaJson, parseCcfoliaJson } from './ccfolia-json.js?v=2026.12.16-e';
+import { isRoll20, parseRoll20 } from './roll20.js?v=2026.12.16-e';
+import { normalizeLog } from '../core/model.js?v=2026.12.16-e';
 
 export const SOURCES = {
   'ccfolia-json': { label: '코코포리아 · JSON', ext: 'json' },
@@ -42,7 +42,7 @@ export function parseLogFile(input, fileName = '') {
   if (!parsed.messages.length) throw new Error('메시지를 하나도 찾지 못했어요.');
 
   const messages = parsed.messages.map((m, i) => ({ id: i, kind: 'message', hidden: false, ...m }));
-  const tabs = [...new Set(messages.map((m) => m.tab).filter(Boolean))];
+  const tabs = [...new Set(messages.map((m) => m.tab).filter(Boolean))];   // 순서는 normalizeLog에서 main·info·other 순으로
 
   return {
     embedded: parsed.embedded,

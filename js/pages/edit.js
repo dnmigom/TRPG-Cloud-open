@@ -1,33 +1,32 @@
 // 편집 화면
 //  - 코코포리아 로그: 블록 편집 (분할·삽화·BGM·대사 추가, 탭/캐릭터/삽화/디자인 설정, 블록 선택 모드)
 //  - Roll20 로그: 메시지 편집 (추가·편집·삭제, 일괄 편집, 디자인 옵션)
-import { CONFIG } from '../../config.js?v=2026.12.16-c';
-import { getToken, listFiles, cdnUrl, REPO } from '../core/github.js?v=2026.12.16-c';
+import { CONFIG } from '../../config.js?v=2026.12.16-e';
+import { getToken, listFiles, cdnUrl, REPO } from '../core/github.js?v=2026.12.16-e';
 import {
-  loadLog, saveLog, deleteLog, loadOriginal, loadSettings, saveSettings, designGroup, loadCharacters, saveCharacters, loadIndex,
-} from '../core/store.js?v=2026.12.16-c';
-import { parseLogFile, decodeBytes } from '../parsers/detect.js?v=2026.12.16-c';
-import { sanitizeHTML, esc } from '../parsers/common.js?v=2026.12.16-c';
+  loadLog, saveLog, deleteLog, loadOriginal, loadSettings, saveSettings, designGroup, loadIndex,
+} from '../core/store.js?v=2026.12.16-e';
+import { parseLogFile, decodeBytes } from '../parsers/detect.js?v=2026.12.16-e';
+import { sanitizeHTML, esc } from '../parsers/common.js?v=2026.12.16-e';
 import {
   normalizeLog, readerTabs, effTab, CHAT_TAB, R20_VAR_LABELS, nextId, indexOfId, tabSetting, TAB_TYPES, FONTS, plainText, isRoll20Hidden, newNarrator, renameSpeaker, STATUSES, speakerVisible,
-} from '../core/model.js?v=2026.12.16-c';
+} from '../core/model.js?v=2026.12.16-e';
 import {
   collectImageRefs, refKind, migrateImages, replaceWithFile, replaceWithUrl, retryImage, changePrivacy,
   storeImages, PRIVATE_PREFIX, EMBED_PREFIX,
   removeImage,
-} from '../core/images.js?v=2026.12.16-c';
-import { LOCK_SRC, MISSING_SRC, resolvePrivateImages } from '../core/private-images.js?v=2026.12.16-c';
-import { publishShare, unpublishShare, shareUrl } from '../core/share.js?v=2026.12.16-c';
+} from '../core/images.js?v=2026.12.16-e';
+import { LOCK_SRC, MISSING_SRC, resolvePrivateImages } from '../core/private-images.js?v=2026.12.16-e';
+import { publishShare, unpublishShare, shareUrl } from '../core/share.js?v=2026.12.16-e';
 import {
   renderBlock, renderList, decorate, applyDesign, sectionNumbers, displayText, storeText, toHex, randomColor, youtubeId, imgSrcAttrs, statusBadge, dateRange,
-} from '../core/render.js?v=2026.12.16-c';
-import { $, setupPage, toast, busy, copyText, downloadFile, getTheme, params } from '../core/ui.js?v=2026.12.16-c';
-import { applyStoredCharacters, entryOf, originalKey } from '../core/characters.js?v=2026.12.16-c';
-import { countInHtml, replaceInHtml, countInText, replaceInText, highlight } from '../core/replace.js?v=2026.12.16-c';
-import { pickColor, colorButtonHtml } from '../core/colorpicker.js?v=2026.12.16-c';
-import { campaignFieldHtml, bindCampaignField } from '../core/campaign.js?v=2026.12.16-c';
-import { COVER_SHAPES, shapeOfImg, STAMP_COLORS as RULE_COLORS } from '../core/cover.js?v=2026.12.16-c';
-import { tagColor } from '../core/listtools.js?v=2026.12.16-c';
+} from '../core/render.js?v=2026.12.16-e';
+import { $, setupPage, toast, busy, copyText, downloadFile, getTheme, params } from '../core/ui.js?v=2026.12.16-e';
+import { countInHtml, replaceInHtml, countInText, replaceInText, highlight } from '../core/replace.js?v=2026.12.16-e';
+import { pickColor, colorButtonHtml } from '../core/colorpicker.js?v=2026.12.16-e';
+import { campaignFieldHtml, bindCampaignField } from '../core/campaign.js?v=2026.12.16-e';
+import { COVER_SHAPES, shapeOfImg, STAMP_COLORS as RULE_COLORS } from '../core/cover.js?v=2026.12.16-e';
+import { tagColor } from '../core/listtools.js?v=2026.12.16-e';
 
 setupPage('edit');
 const app = $('#app');
@@ -56,19 +55,10 @@ async function init() {
   }
   isRoll20 = log.source.startsWith('roll20');
   if (location.hash === '#images') panel = 'chars';
-  try { charStore = (await loadCharacters()) || {}; } catch { charStore = {}; }
-  try { campaigns = (await loadIndex()).map((e) => e.campaign).filter(Boolean); } catch { campaigns = []; }
+try { campaigns = (await loadIndex()).map((e) => e.campaign).filter(Boolean); } catch { campaigns = []; }
   try { campaignColors = (await loadSettings())?.filterMeta?.list?.campaign?.colors || {}; } catch { campaignColors = {}; }
   layout();
-  // 캐릭터 보관함에 있는 같은 이름 캐릭터의 색·스탠딩을 자동 적용 (실행 취소 가능)
-  const before = JSON.stringify(log);
-  const snap = before;
-  const hit = applyStoredCharacters(log, charStore);
   drawAll();
-  if (JSON.stringify(log) !== before) {
-    history.undo.push(snap); updateUndo(); setDirty();
-    toast(`캐릭터 보관함 설정을 적용했어요: ${hit.join(', ')} (저장하면 반영돼요)`);
-  }
 }
 
 // ================= 상태 · 실행 취소 =================
@@ -682,7 +672,7 @@ function cardPreviewHtml() {
   const dr = dateRange(log.startDate, log.endDate);
   return `
     <div class="mini-poster${log.coverShape === 'landscape' ? ' land' : ''}">
-      <div class="mini-img">${log.cover ? `<img ${imgSrcAttrs(log.cover)} alt="">` : `<div class="no-cover">${esc((log.title || '?').slice(0, 1))}</div>`}
+      <div class="mini-img">${log.cover ? `<img ${imgSrcAttrs(log.cover)} alt="">${log.coverCredit?.trim() ? `<span class="cover-credit">© ${esc(log.coverCredit.trim())} All rights reserved.</span>` : ''}` : `<div class="no-cover">${esc((log.title || '?').slice(0, 1))}</div>`}
         ${log.status ? `<div class="poster-status">${statusBadge(log.status)}</div>` : ''}
       </div>
       <div class="mini-body">
@@ -734,6 +724,8 @@ function panelBasic(box) {
               ${log.cover ? '<button type="button" class="btn small ghost" data-cover="auto" title="이미지의 가로·세로 비율을 보고 정해요">자동</button>' : ''}
             </div>
             <p class="hint">가로로 긴 이미지는 <b>가로형</b>으로 두면 목록의 포스터형에서 잘리지 않고 두 칸 너비로 보여요.</p>
+            <label>대표 이미지 출처 <small>(목록 카드의 대표 이미지 왼쪽 아래에 "© 출처 All rights reserved."로 보여요. 비우면 표시하지 않아요)</small>
+              <input type="text" id="p-credit" value="${esc(log.coverCredit || '')}" placeholder="예: 그린 사람 이름, 사이트 이름"></label>
           </div>
         </div>
       </div>
@@ -774,7 +766,7 @@ function panelBasic(box) {
     el.addEventListener('input', () => { log[field] = el.value.trim(); refreshPreview(); setDirty(); });
     el.addEventListener('change', () => { snapshot(); log[field] = el.value.trim(); setDirty(); drawHeader(); refreshPreview(); });
   };
-  bind('#p-subtitle', 'subtitle'); bind('#p-status', 'status');
+  bind('#p-subtitle', 'subtitle'); bind('#p-status', 'status'); bind('#p-credit', 'coverCredit');
   bindCampaignField(box.querySelector('#p-campaign-wrap'), (v) => { snapshot(); log.campaign = v; setDirty(); refreshPreview(); });
   bind('#p-gm', 'gm'); bind('#p-pl', 'pl'); bind('#p-start', 'startDate'); bind('#p-end', 'endDate');
   const t = box.querySelector('#p-title');
@@ -928,8 +920,6 @@ function panelTabs(box) {
 }
 
 // ---------- 캐릭터 (발언자 · 스탠딩 · 이미지) ----------
-let charStore = {};        // 캐릭터 보관함 (열 때 불러옴)
-let storeDirty = false;    // 보관함에 저장할 변경이 있음
 let campaigns = [];        // 다른 로그에서 쓴 룰들
 let campaignColors = {};   // 목록 필터에서 정한 룰 색 (읽기 화면 룰 표시 색)
 function speakerDefaults() {
@@ -971,13 +961,10 @@ function standingsOf(name) {
 }
 
 // 보관함 기록: 이름 색·스탠딩을 바꿀 때마다 (로그 저장 때 함께 저장)
-function recordColor(name, color) { entryOf(charStore, name).color = color; storeDirty = true; }
-function recordAvatar(name, avatar) { entryOf(charStore, name).avatar = avatar; storeDirty = true; }
-function recordStanding(name, oldRef, newRef) {
-  const e = entryOf(charStore, name);
-  e.images[originalKey(log, oldRef)] = newRef;
-  storeDirty = true;
-}
+// (캐릭터 보관함 기능은 없앴어요. 아래 기록 함수는 아무 일도 하지 않아요)
+function recordColor() {}
+function recordAvatar() {}
+function recordStanding() {}
 
 // 대사별 스탠딩 하나를 다른 이미지로
 function replaceStanding(name, oldRef, newRef) {
@@ -1105,7 +1092,6 @@ function panelChars(box) {
   if (charSort === 'name') names = [...names].sort((a, b) => a.localeCompare(b, 'ko'));
   const narrNames = log.narrators.map((n) => n.name);
   const chatNames = names.filter((x) => log.speakers[x]?.chat);
-  const stored = Object.keys(charStore || {}).sort((a, b) => a.localeCompare(b, 'ko'));
   const counts = collectImageRefs(log);
   // 스탠딩이 아닌 이미지 (본문 이미지·삽화·대표 이미지)
   const avatarRefs = new Set(log.messages.filter((m) => m.kind === 'message' && m.avatar).map((m) => m.avatar));
@@ -1154,7 +1140,6 @@ function panelChars(box) {
     <div class="row between"><h4>발언자 목록</h4>
       <button class="btn small ghost" id="p-sort">⇅ ${charSort === 'appear' ? '등장순' : '이름순'}</button></div>
     <p class="hint">토글을 끄면 그 캐릭터의 대사가 미리보기·읽기 화면·공유본에서 모두 빠져요(위쪽 "숨긴·끈 것만"을 켜면 다시 볼 수 있어요). <b>Alt+클릭</b>하면 그 캐릭터만 남기고, 다시 Alt+클릭하면 모두 켜져요.<br>
-여기서 바꾼 <b>이름 색·스탠딩은 캐릭터 보관함에 자동으로 기록</b>되고(로그를 저장할 때 함께 저장), 같은 이름의 캐릭터가 나오는 로그에 자동으로 적용돼요.<br>
     🔒 비공개 이미지는 이 보관함에서만 보이고 공유본에서는 빠져요.</p>
     <div class="row"><input type="text" id="p-newchar" placeholder="추가할 캐릭터 이름 입력…"><button class="btn small primary" id="p-addchar">＋ 추가</button></div>
     <div class="speakers">${names.map((name) => {
@@ -1170,8 +1155,7 @@ function panelChars(box) {
           <button class="icon-btn" data-sp="rename" title="이름 바꾸기 (모든 대사에 적용)">✎</button>
           ${narrNames.includes(name) ? '<span class="badge">나레이션</span>' : ''}
           ${sp.chat ? '<span class="badge">잡담</span>' : ''}
-          ${charStore?.[name] ? '<span class="badge share" title="캐릭터 보관함에 있어요">📦</span>' : ''}
-          <span class="meta">${df.count}개</span>
+<span class="meta">${df.count}개</span>
         </div>
         <div class="row">
           ${colorButtonHtml(sp.color || df.color, 'data-sp="color-btn" title="이름 색"')}
@@ -1191,18 +1175,7 @@ function panelChars(box) {
     }).join('')}</div>
 
     <h4>그 밖의 이미지 <small>본문 이미지·삽화·대표 이미지 ${otherRefs.length}개</small></h4>
-    ${imageRowsHtml('other', otherRefs, counts, { scope: 'other' })}
-
-    <h4>캐릭터 보관함 <small>${stored.length}명 저장됨${storeDirty ? ' · 저장 대기 중 •' : ''}</small></h4>
-    <p class="hint">보관함은 비공개 저장소에 있어서 다른 로그·다른 기기에서도 쓰여요.</p>
-    <button class="btn small" id="p-reapply">이 로그에 보관함 설정 다시 적용</button>
-    <ul class="stored-list">${stored.map((n) => {
-      const e = charStore[n];
-      const imgCount = Object.keys(e.images || {}).length;
-      return `<li data-name="${esc(n)}"><span class="swatch" style="background:${esc(e.color || 'transparent')}"></span>
-        <b>${esc(n)}</b><span class="meta">${e.color ? '이름 색' : ''}${e.avatar ? ' · 스탠딩' : ''}${e.noAvatar ? ' · 스탠딩 없음' : ''}${imgCount ? ` · 교체 ${imgCount}장` : ''}</span>
-        <button class="icon-btn" data-del="${esc(n)}" title="보관함에서 지우기">✕</button></li>`;
-    }).join('')}</ul>`;
+    ${imageRowsHtml('other', otherRefs, counts, { scope: 'other' })}`;
 
   bindImageRows(box);
 
@@ -1250,7 +1223,7 @@ function panelChars(box) {
     const n = box.querySelector('#p-newchar').value.trim();
     if (!n) return;
     if (defs[n]) return toast('이미 있는 캐릭터예요.', true);
-    change(() => { log.speakers[n] = { color: '', avatar: '' }; applyStoredCharacters(log, charStore); }, { all: true });
+    change(() => { log.speakers[n] = { color: '', avatar: '' }; }, { all: true });
   };
   const spOf = (name) => (log.speakers[name] ||= { color: '', avatar: '' });
   const list = box.querySelector('.speakers');
@@ -1289,10 +1262,7 @@ function panelChars(box) {
       if (on && !confirm(`"${name}"의 모든 대사를 스탠딩 없이 보여 줄까요?\n(이미지 파일은 지우지 않아요. "스탠딩 되살리기"로 다시 켤 수 있어요)`)) return;
       change(() => {
         if (on) spOf(name).noAvatar = true; else delete spOf(name).noAvatar;
-        // 같은 캐릭터가 나오는 다른 로그에도 적용되도록 캐릭터 보관함에도 기록
-        if (on) entryOf(charStore, name).noAvatar = true; else delete entryOf(charStore, name).noAvatar;
-        storeDirty = true;
-      }, { all: true });
+}, { all: true });
     }
     if (k === 'pick-all') {
       const ref = await pickRepoImage({ fromLog: true });
@@ -1314,23 +1284,6 @@ if (k === 'color') change(() => { spOf(name).color = e.target.value; recordColor
     }
   });
 
-  // ----- 캐릭터 보관함 -----
-  box.querySelector('#p-reapply').onclick = () => {
-    const before = JSON.stringify(log);
-    snapshot();
-    const hit = applyStoredCharacters(log, charStore, { onlyMissing: false });
-    if (JSON.stringify(log) === before) { history.undo.pop(); updateUndo(); return toast('적용할 보관함 설정이 없어요.'); }
-    setDirty(); drawAll();
-    toast(`${hit.join(', ')}에게 보관함 설정을 적용했어요.`);
-  };
-  box.querySelector('.stored-list').onclick = (e) => {
-    const n = e.target.dataset.del;
-    if (!n || !confirm(`"${n}"을(를) 캐릭터 보관함에서 지울까요? (이 로그에 이미 적용된 값은 그대로예요)`)) return;
-    delete charStore[n];
-    storeDirty = true;
-    setDirty();
-    drawPanel();
-  };
 }
 
 // ---------- 저장소에 있는 이미지에서 고르기 ----------
@@ -1444,14 +1397,13 @@ function panelDesign(box) {
     <h4>테마</h4>
     <div class="seg-btns wide" id="p-theme">
       <button data-v=""${!d.theme ? ' class="on"' : ''}>보는 사람 설정</button>
-      <button data-v="dark"${d.theme === 'dark' ? ' class="on"' : ''}>다크 모드</button>
       <button data-v="light"${d.theme === 'light' ? ' class="on"' : ''}>화이트 모드</button>
+      <button data-v="dark"${d.theme === 'dark' ? ' class="on"' : ''}>다크 모드</button>
     </div>
     <h4>로그 표시</h4>
     ${sw('dividers', d.dividers, '로그 구분선 표시', '메시지 사이에 가는 선을 그어요.')}
-    ${sw('grayChat', d.grayChat, '잡담 색상을 회색으로 통일', '탭 메뉴에서 종류가 "잡담"인 탭의 글자를 회색으로 바꿔요.')}
-    ${sw('hideAvatar', d.hideAvatar, '스탠딩(아바타) 숨김')}
-    ${sw('faceCrop', d.faceCrop, '얼굴 위주 크롭 (상단 1:1)')}
+    ${sw('faceCrop', d.faceCrop, '상단 1:1 확대')}
+    ${sw('hideAvatar', d.hideAvatar, '스탠딩 숨김')}
     ${sw('avatarNoBg', d.avatarNoBg, '스탠딩 배경 숨김')}
     ${isRoll20 ? `<h4>Roll20 모양</h4>
       <div class="seg-btns wide" id="p-r20theme">
@@ -1533,9 +1485,6 @@ function panelBulk(box) {
   const myHidden = log.messages.filter((m) => m.kind === 'message' && m.hidden).length;
   const count = (fn) => log.messages.filter((m) => m.kind === 'message' && fn(m)).length;
   box.innerHTML = `
-    <h4>이미지 주소 바꾸기</h4>
-    <p class="hint">로그 안의 스탠딩·본문 이미지를 확인하고 바꾸는 곳은 <b>캐릭터</b> 메뉴에 있어요.</p>
-    <button class="btn small" id="b-images">캐릭터 메뉴로 가기</button>
 
     <h4>특정 캐릭터 메시지 일괄 삭제</h4>
     <div class="row"><select id="b-who">${names.map((n) => `<option value="${esc(n)}">${esc(n)} (${count((m) => m.name === n)})</option>`).join('')}</select>
@@ -1556,8 +1505,7 @@ function panelBulk(box) {
 
     <p class="hint">연속된 메시지의 이름·아바타 반복 없애기는 <b>탭</b> 메뉴의 "같은 발언자 통합"에서 정해요.<br>
     실수로 지웠다면 ↶ 실행 취소로 되돌릴 수 있어요.</p>`;
-  box.querySelector('#b-images').onclick = () => { panel = 'chars'; drawPanel(); };
-  const delWhere = (fn, what) => {
+const delWhere = (fn, what) => {
     const c = count(fn);
     if (c && confirm(`${what} 메시지 ${c}개를 모두 삭제할까요?`)) change(() => { log.messages = log.messages.filter((m) => !(m.kind === 'message' && fn(m))); }, { all: true });
   };
@@ -1581,7 +1529,6 @@ async function runAndSave(label, fn) {
     p('로그에 반영하는 중…');
     log.messages.forEach((m) => { if (m.kind === 'message') m.text = sanitizeHTML(m.text); });
     await saveLog(log, label);
-    if (storeDirty) { await saveCharacters(charStore); storeDirty = false; }
     return true;
   });
   if (ok) { setDirty(false); drawAll(); }
@@ -1606,8 +1553,8 @@ function panelShare(box) {
     <div class="row">
       <button class="btn small" id="o-view">원본 보기</button>
       <button class="btn small" id="o-dl">원본 다운로드</button>
+      <button class="btn small warn" id="o-revert">원본으로 되돌리기</button>
     </div>
-    <button class="btn small warn" id="o-revert">원본으로 되돌리기</button>
     <p class="hint">편집 내용을 모두 버리고 원본에서 다시 만들어요. 이미지 보관 상태와 공개 여부는 유지돼요.</p>
     <h4>삭제</h4>
     <button class="btn small danger" id="o-del">이 로그 삭제</button>`;
@@ -1636,7 +1583,6 @@ async function save() {
     log.messages.forEach((m) => { if (m.kind === 'message') m.text = sanitizeHTML(m.text); });
     log.campaignColor = ruleColor();   // 공유본·읽기 화면에서 쓸 룰 색
     await saveLog(log, '로그 편집');
-    if (storeDirty) { p('캐릭터 보관함 저장 중…'); await saveCharacters(charStore); storeDirty = false; }
     return true;
   });
   if (ok) {

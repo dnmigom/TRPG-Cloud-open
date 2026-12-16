@@ -1,6 +1,6 @@
 // 색 고르기 창: 지금 색 크게 보기 + 사용 중인 색상 + 기본 색상 + 직접 고르기
 // pickColor(버튼, 지금 색, 사용 중인 색 목록) → 고른 색('#rrggbb') 또는 취소면 null
-import { esc } from '../parsers/common.js?v=2026.12.16-c';
+import { esc } from '../parsers/common.js?v=2026.12.16-e';
 
 export const BASIC_COLORS = [
   '#212121', '#f44336', '#e91e63', '#9c27b0', '#673ab7', '#3f51b5', '#2196f3', '#03a9f4',

@@ -22,7 +22,7 @@ export const STATUSES = { planned: '예정', ongoing: '진행 중', ended: '엔�
 //   subtitle  부제목 (선택)      cover  대표 이미지 ref      coverShape  'portrait'(세로형) | 'landscape'(가로형)
 //   gm        GM 이름              pl     PL 이름들 (쉼표로 구분)
 //   startDate / endDate  'YYYY-MM-DD'      status  STATUSES의 키 ('' = 표시 안 함)
-export const INFO_FIELDS = ['subtitle', 'cover', 'coverShape', 'gm', 'pl', 'startDate', 'endDate', 'status'];
+export const INFO_FIELDS = ['subtitle', 'cover', 'coverShape', 'coverCredit', 'gm', 'pl', 'startDate', 'endDate', 'status'];
 
 export function guessTabType(name = '') {
   if (/잡담|chat|other|雑談|余談/i.test(name)) return 'chat';
@@ -112,6 +112,7 @@ export function normalizeLog(log) {
   }
   log.tabs ||= [];
   for (const m of log.messages) if (m.kind === 'message' && m.tab && !log.tabs.includes(m.tab)) log.tabs.push(m.tab);
+  log.tabs = sortTabs(log.tabs);
   log.speakers ||= {};
   log.tabSettings ||= {};
   log.tabOptions = {
@@ -151,8 +152,26 @@ export function normalizeLog(log) {
     if (has && !log.narrators.some((n) => n.name === 'emas')) log.narrators.push({ ...newNarrator('emas'), style: 'italic' });
   }
   log.emasV1 = true;
+  // 코코포리아 로그에서 부등호 등이 "&gt;"처럼 두 번 바뀌어 저장된 것 되돌리기
+  if (log.source?.startsWith('ccfolia') && !log.entityFixV1) {
+    const twice = /&amp;(gt|lt|amp|quot|#39|#x27|apos|nbsp);/g;
+    const fix = (s) => { let o = s; for (let i = 0; i < 3 && twice.test(o); i++) { twice.lastIndex = 0; o = o.replace(twice, '&$1;'); } return o; };
+    const plain = (s) => s.replace(/&(gt|lt|amp|quot|#39|apos);/g, (a, n) => ({ gt: '>', lt: '<', amp: '&', quot: '"', '#39': "'", apos: "'" })[n]);
+    for (const m of log.messages) {
+      if (typeof m.text === 'string') m.text = fix(m.text);
+      if (m.roll?.result) m.roll.result = plain(m.roll.result);
+      if (m.name) m.name = plain(m.name);
+    }
+  }
+  log.entityFixV1 = true;
+  // 코코포리아: 대사를 지워서 빈 줄만 남은 메시지는 자동으로 숨김 (편집기의 "숨긴·끈 것만"에서 다시 볼 수 있어요)
+  if (log.source?.startsWith('ccfolia') && !log.emptyHideV1) {
+    for (const m of log.messages) if (isEmptyMessage(m)) m.hidden = true;
+  }
+  log.emptyHideV1 = true;
   log.design = { ...defaultDesign(log.source), ...log.design };
   log.design.r20Vars = { ...R20_THEME_VARS, ...(log.design.r20Vars || {}) };
+  log.design.grayChat = true;   // 잡담 회색 통일은 항상 켜 둠 (끄는 버튼 없음)
   for (const k of ['narration', 'narrationSplit', 'narrationInSecret']) delete log.design[k];
   log.imageMap ||= {};
   log.imagePrivacy ||= {};
@@ -173,6 +192,22 @@ export const isChatSpeaker = (log, name) => !!name && !!log.speakers?.[name]?.ch
 export function msgTabType(log, m) {
   return isChatSpeaker(log, m.name) ? 'chat' : tabSetting(log, m.tab).type;
 }
+// 탭 순서: main → info → other → (직접 만든 탭) → whisper(Roll20 귓속말)
+const TAB_ORDER = ['main', 'info', 'other'];
+export function sortTabs(tabs) {
+  const rank = (t) => (TAB_ORDER.includes(t) ? TAB_ORDER.indexOf(t) : t === 'whisper' ? 999 : 100);
+  return [...tabs].map((t, i) => [t, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(([t]) => t);
+}
+
+// 글자도 주사위도 그림도 없는 대사 (코코포리아에서 대사를 지운 자리)
+export function isEmptyMessage(m) {
+  if (m.kind && m.kind !== 'message') return false;
+  if (m.roll || m.type === 'system') return false;
+  const html = String(m.text || '');
+  if (/<(img|iframe|video|audio|table)\b/i.test(html)) return false;
+  return !html.replace(/<br\s*\/?>/gi, '').replace(/<[^>]+>/g, '').replace(/&nbsp;|\u00a0|\s/g, '').length;
+}
+
 // 잡담 캐릭터의 대사는 코코포리아처럼 "other" 탭으로 묶는다 (읽기 화면 탭 필터·탭 이름표·구분선)
 export const CHAT_TAB = 'other';
 export const effTab = (log, m) => (isChatSpeaker(log, m.name) ? CHAT_TAB : m.tab);
@@ -181,7 +216,7 @@ export const tabKey = effTab;
 export function readerTabs(log) {
   const tabs = [...log.tabs];
   if (!tabs.includes(CHAT_TAB) && Object.values(log.speakers || {}).some((s) => s.chat)) tabs.push(CHAT_TAB);
-  return tabs;
+  return sortTabs(tabs);
 }
 
 export function tabSetting(log, tab) {
