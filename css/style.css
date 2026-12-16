@@ -890,3 +890,7 @@ html.sheet-open { overflow: hidden; }
   .toc-list a:hover { background: var(--roll-bg); }
   .toc-title { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
+/* 로그 올리기: 코드 붙여 넣기 */
+#src-mode { margin: 4px 0 10px; }
+#paste { width: 100%; font-family: ui-monospace, monospace; font-size: 12px; min-height: 160px; }
+.src-paste[hidden], .src-file[hidden] { display: none !important; }

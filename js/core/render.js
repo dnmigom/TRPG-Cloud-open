@@ -1,8 +1,8 @@
 // 로그를 화면에 그린다 (읽기 화면 · 편집 화면 · 미리보기 공용)
-import { esc } from '../parsers/common.js?v=2026.12.14-a';
-import { PRIVATE_PREFIX, EMBED_PREFIX } from './images.js?v=2026.12.14-a';
-import { LOCK_SRC, MISSING_SRC, resolvePrivateImages } from './private-images.js?v=2026.12.14-a';
-import { tabSetting, TAB_TYPES, speakerVisible, FONTS, STATUSES, msgTabType, tabKey, effTab } from './model.js?v=2026.12.14-a';
+import { esc } from '../parsers/common.js?v=2026.12.16-a';
+import { PRIVATE_PREFIX, EMBED_PREFIX } from './images.js?v=2026.12.16-a';
+import { LOCK_SRC, MISSING_SRC, resolvePrivateImages } from './private-images.js?v=2026.12.16-a';
+import { tabSetting, TAB_TYPES, speakerVisible, FONTS, STATUSES, msgTabType, tabKey, effTab } from './model.js?v=2026.12.16-a';
 
 export { esc };
 

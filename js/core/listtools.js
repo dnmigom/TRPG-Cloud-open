@@ -2,7 +2,7 @@
 //
 // 필터 버튼을 누르면 필터 줄이 열리고, "+ 필터"로 속성(룰·상태…)을 더한다.
 // 속성 칩을 누르면 체크박스 목록이 뜨고, 고른 값과 같은(또는 다른) 것만 남긴다.
-import { esc } from '../parsers/common.js?v=2026.12.14-a';
+import { esc } from '../parsers/common.js?v=2026.12.16-a';
 
 const TAG_COLORS = 9;
 const COLOR_NAMES = ['회색', '갈색', '주황', '노랑', '초록', '파랑', '보라', '분홍', '빨강'];

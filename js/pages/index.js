@@ -1,15 +1,15 @@
 // 목록 화면: 카드 (포스터형 / 티켓형)
-import { CONFIG } from '../../config.js?v=2026.12.14-a';
-import { getToken } from '../core/github.js?v=2026.12.14-a';
-import { loadIndex } from '../core/store.js?v=2026.12.14-a';
-import { STATUSES } from '../core/model.js?v=2026.12.14-a';
-import { esc, statusBadge, dateRange, imgSrcAttrs } from '../core/render.js?v=2026.12.14-a';
-import { resolvePrivateImages } from '../core/private-images.js?v=2026.12.14-a';
-import { $, setupPage, openSheet, params, toast } from '../core/ui.js?v=2026.12.14-a';
-import { createListTools } from '../core/listtools.js?v=2026.12.14-a';
-import { STAMP_COLORS as RULE_COLORS } from '../core/cover.js?v=2026.12.14-a';
-import { loadSettings, saveSettings } from '../core/store.js?v=2026.12.14-a';
-import { mountUpload } from './upload-view.js?v=2026.12.14-a';
+import { CONFIG } from '../../config.js?v=2026.12.16-a';
+import { getToken } from '../core/github.js?v=2026.12.16-a';
+import { loadIndex } from '../core/store.js?v=2026.12.16-a';
+import { STATUSES } from '../core/model.js?v=2026.12.16-a';
+import { esc, statusBadge, dateRange, imgSrcAttrs } from '../core/render.js?v=2026.12.16-a';
+import { resolvePrivateImages } from '../core/private-images.js?v=2026.12.16-a';
+import { $, setupPage, openSheet, params, toast } from '../core/ui.js?v=2026.12.16-a';
+import { createListTools } from '../core/listtools.js?v=2026.12.16-a';
+import { STAMP_COLORS as RULE_COLORS } from '../core/cover.js?v=2026.12.16-a';
+import { loadSettings, saveSettings } from '../core/store.js?v=2026.12.16-a';
+import { mountUpload } from './upload-view.js?v=2026.12.16-a';
 
 setupPage('list');
 document.title = CONFIG.SITE_TITLE;
