@@ -1,8 +1,8 @@
 // 로그를 화면에 그린다 (읽기 화면 · 편집 화면 · 미리보기 공용)
-import { esc } from '../parsers/common.js?v=2026.12.16-a';
-import { PRIVATE_PREFIX, EMBED_PREFIX } from './images.js?v=2026.12.16-a';
-import { LOCK_SRC, MISSING_SRC, resolvePrivateImages } from './private-images.js?v=2026.12.16-a';
-import { tabSetting, TAB_TYPES, speakerVisible, FONTS, STATUSES, msgTabType, tabKey, effTab } from './model.js?v=2026.12.16-a';
+import { esc } from '../parsers/common.js?v=2026.12.16-c';
+import { PRIVATE_PREFIX, EMBED_PREFIX } from './images.js?v=2026.12.16-c';
+import { LOCK_SRC, MISSING_SRC, resolvePrivateImages } from './private-images.js?v=2026.12.16-c';
+import { tabSetting, TAB_TYPES, speakerVisible, FONTS, STATUSES, msgTabType, tabKey, effTab } from './model.js?v=2026.12.16-c';
 
 export { esc };
 
@@ -91,6 +91,13 @@ export function applyDesign(box, log, readerTheme) {
   const d = log.design;
   const theme = messageTheme(log, readerTheme);
   box.dataset.theme = theme;
+  box.classList.toggle('src-roll20', !!log.source?.startsWith('roll20'));
+  // Roll20 로그 + 티스토리 테마: 테마의 색 변수를 상자에 넣는다
+  const r20t = !!log.source?.startsWith('roll20') && d.r20Theme === 'tistory';
+  box.classList.toggle('r20-tistory', r20t);
+  for (const [k, v] of Object.entries(d.r20Vars || {})) {
+    if (r20t) box.style.setProperty(`--${k}`, v); else box.style.removeProperty(`--${k}`);
+  }
   const flags = {
     'd-dividers': d.dividers, 'd-gray-chat': d.grayChat, 'd-hide-avatar': d.hideAvatar,
     'd-face-crop': d.faceCrop, 'd-avatar-nobg': d.avatarNoBg, 'd-mine-gray': d.mineGray, 'd-table-fit': d.tableFit,

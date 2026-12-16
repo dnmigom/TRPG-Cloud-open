@@ -894,3 +894,55 @@ html.sheet-open { overflow: hidden; }
 #src-mode { margin: 4px 0 10px; }
 #paste { width: 100%; font-family: ui-monospace, monospace; font-size: 12px; min-height: 160px; }
 .src-paste[hidden], .src-file[hidden] { display: none !important; }
+
+/* ===== Roll20 판정 표 (캐릭터 시트 굴림 템플릿) =====
+   [ 제목 줄: 검은 바탕·흰 굵은 글씨·가운데 ]
+   [ 항목 이름(굵게, 왼쪽) | 값(가운데) ] … 가는 회색 칸선 */
+.src-roll20 .msg-text table { width: 100% !important; max-width: 100% !important; border-collapse: collapse !important; margin: 4px 0 !important; background: #fff !important; color: #111 !important;
+  border: 1px solid #d6d6d6 !important; font-size: 1em !important; table-layout: auto !important; }
+.src-roll20 .msg-text table caption,
+.src-roll20 .msg-text table th,
+.src-roll20 .msg-text table tr:first-child > td[colspan] {
+  background: #000 !important; color: #fff !important; font-weight: 700 !important; text-align: center !important; padding: 6px 10px !important; caption-side: top !important; }
+.src-roll20 .msg-text table caption { border: 1px solid #000 !important; border-bottom: none !important; }
+.src-roll20 .msg-text table td { border: 1px solid #d6d6d6 !important; padding: 6px 10px !important; text-align: center !important; vertical-align: middle !important; }
+.src-roll20 .msg-text table tr > td:first-child:not(:only-child) { text-align: left !important; font-weight: 700 !important; width: 30% !important; white-space: nowrap !important; }
+.src-roll20 .msg-text table .inlinerollresult { background: none !important; border: none !important; padding: 0 !important; font-weight: inherit !important; }
+.src-roll20 .msg-text table img { max-width: 100% !important; height: auto !important; }
+.src-roll20[data-theme="dark"] .msg-text table { background: #1b1b1b !important; color: #eee !important; border-color: #3a3a3a !important; }
+.src-roll20[data-theme="dark"] .msg-text table td { border-color: #3a3a3a !important; }
+/* 원본에 칸마다 박혀 있던 글자색·크기는 무시하고 캡쳐와 같은 검은 글씨로 */
+.src-roll20 .msg-text table td, .src-roll20 .msg-text table td * { color: inherit !important; font-size: inherit !important; }
+
+/* ===== Roll20 로그 · 티스토리 테마(티알 스타일 커스텀)와 같은 모양 =====
+   색은 편집기 디자인 메뉴의 변수(--general1-bg 등)를 따라가요. */
+.r20-tistory .msg { background-color: var(--general1-bg) !important; color: var(--general1-txt) !important;
+  font-size: 15px; line-height: 120%; border-top: 1px solid var(--divider-bg); border-bottom: none !important; border-radius: 0 !important;
+  padding: 6px 10px 7px !important; margin: 0 !important; }
+.r20-tistory .msg.mine { background-color: var(--general2-bg) !important; color: var(--general2-txt) !important; }
+.r20-tistory .msg .msg-name { color: inherit !important; filter: opacity(0.7); }
+.r20-tistory .msg .msg-text, .r20-tistory .msg .msg-time { color: inherit !important; }
+.r20-tistory .msg.type-emote { background-color: var(--em-bg) !important; color: var(--em-txt) !important; }
+.r20-tistory .msg.type-desc { background-color: var(--desc-bg) !important; color: var(--desc-txt) !important; }
+.r20-tistory .msg.type-desc .msg-text, .r20-tistory .msg.type-desc .msg-text * { font-style: normal !important; font-size: 15px; }
+.r20-tistory .msg-avatar { width: 23px !important; height: auto !important; aspect-ratio: auto !important; border-radius: 1px !important; background-color: var(--divider-bg); object-fit: contain; }
+.r20-tistory .msg.type-emote .msg-avatar { background-color: transparent; }
+.r20-tistory .msg-text img { margin: 0 auto; }
+/* 다이스롤 표: 투명 바탕, 줄마다 옅은 흰색, 세 번째 줄은 조금 더 밝게 */
+.src-roll20.r20-tistory .msg-text table { background: transparent !important; color: inherit !important; border: none !important; width: 100% !important; }
+.src-roll20.r20-tistory .msg-text table td { border: none !important; color: inherit !important; }
+.src-roll20.r20-tistory .msg-text table tr { background: #ffffff17 !important; }
+.src-roll20.r20-tistory .msg-text table tbody > tr:nth-child(3) { background: #ffffff3b !important; }
+.src-roll20.r20-tistory .msg-text table .sheet-template_label,
+.src-roll20.r20-tistory .msg-text table .sheet-template_value { background: transparent !important; }
+.src-roll20.r20-tistory .msg-text .inlinerollresult { border: none !important; background: #ffffff33 !important; padding: 1px 10px !important; border-radius: 2px !important; font-weight: 700; }
+
+/* 편집기: 티스토리 테마 색 변수 */
+.r20-vars { display: grid; gap: 6px; }
+.r20-var { display: grid; grid-template-columns: 1fr 36px 96px; gap: 6px; align-items: center; font-size: 13px; }
+.r20-var input[type=color] { width: 36px; height: 28px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: none; }
+.r20-var input[type=text] { font-family: ui-monospace, monospace; font-size: 12px; }
+.r20-paste { margin-top: 8px; }
+.r20-paste summary { cursor: pointer; font-weight: 700; font-size: 13px; }
+.r20-paste textarea { width: 100%; font-family: ui-monospace, monospace; font-size: 12px; }
+.r20-tistory .blk, .r20-tistory.d-dividers .blk, .r20-tistory .blk + .blk { border-color: var(--divider-bg) !important; }

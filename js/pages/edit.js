@@ -1,33 +1,33 @@
 // 편집 화면
 //  - 코코포리아 로그: 블록 편집 (분할·삽화·BGM·대사 추가, 탭/캐릭터/삽화/디자인 설정, 블록 선택 모드)
 //  - Roll20 로그: 메시지 편집 (추가·편집·삭제, 일괄 편집, 디자인 옵션)
-import { CONFIG } from '../../config.js?v=2026.12.16-a';
-import { getToken, listFiles, cdnUrl, REPO } from '../core/github.js?v=2026.12.16-a';
+import { CONFIG } from '../../config.js?v=2026.12.16-c';
+import { getToken, listFiles, cdnUrl, REPO } from '../core/github.js?v=2026.12.16-c';
 import {
   loadLog, saveLog, deleteLog, loadOriginal, loadSettings, saveSettings, designGroup, loadCharacters, saveCharacters, loadIndex,
-} from '../core/store.js?v=2026.12.16-a';
-import { parseLogFile, decodeBytes } from '../parsers/detect.js?v=2026.12.16-a';
-import { sanitizeHTML, esc } from '../parsers/common.js?v=2026.12.16-a';
+} from '../core/store.js?v=2026.12.16-c';
+import { parseLogFile, decodeBytes } from '../parsers/detect.js?v=2026.12.16-c';
+import { sanitizeHTML, esc } from '../parsers/common.js?v=2026.12.16-c';
 import {
-  normalizeLog, readerTabs, effTab, CHAT_TAB, nextId, indexOfId, tabSetting, TAB_TYPES, FONTS, plainText, isRoll20Hidden, newNarrator, renameSpeaker, STATUSES, speakerVisible,
-} from '../core/model.js?v=2026.12.16-a';
+  normalizeLog, readerTabs, effTab, CHAT_TAB, R20_VAR_LABELS, nextId, indexOfId, tabSetting, TAB_TYPES, FONTS, plainText, isRoll20Hidden, newNarrator, renameSpeaker, STATUSES, speakerVisible,
+} from '../core/model.js?v=2026.12.16-c';
 import {
   collectImageRefs, refKind, migrateImages, replaceWithFile, replaceWithUrl, retryImage, changePrivacy,
   storeImages, PRIVATE_PREFIX, EMBED_PREFIX,
   removeImage,
-} from '../core/images.js?v=2026.12.16-a';
-import { LOCK_SRC, MISSING_SRC, resolvePrivateImages } from '../core/private-images.js?v=2026.12.16-a';
-import { publishShare, unpublishShare, shareUrl } from '../core/share.js?v=2026.12.16-a';
+} from '../core/images.js?v=2026.12.16-c';
+import { LOCK_SRC, MISSING_SRC, resolvePrivateImages } from '../core/private-images.js?v=2026.12.16-c';
+import { publishShare, unpublishShare, shareUrl } from '../core/share.js?v=2026.12.16-c';
 import {
   renderBlock, renderList, decorate, applyDesign, sectionNumbers, displayText, storeText, toHex, randomColor, youtubeId, imgSrcAttrs, statusBadge, dateRange,
-} from '../core/render.js?v=2026.12.16-a';
-import { $, setupPage, toast, busy, copyText, downloadFile, getTheme, params } from '../core/ui.js?v=2026.12.16-a';
-import { applyStoredCharacters, entryOf, originalKey } from '../core/characters.js?v=2026.12.16-a';
-import { countInHtml, replaceInHtml, countInText, replaceInText, highlight } from '../core/replace.js?v=2026.12.16-a';
-import { pickColor, colorButtonHtml } from '../core/colorpicker.js?v=2026.12.16-a';
-import { campaignFieldHtml, bindCampaignField } from '../core/campaign.js?v=2026.12.16-a';
-import { COVER_SHAPES, shapeOfImg, STAMP_COLORS as RULE_COLORS } from '../core/cover.js?v=2026.12.16-a';
-import { tagColor } from '../core/listtools.js?v=2026.12.16-a';
+} from '../core/render.js?v=2026.12.16-c';
+import { $, setupPage, toast, busy, copyText, downloadFile, getTheme, params } from '../core/ui.js?v=2026.12.16-c';
+import { applyStoredCharacters, entryOf, originalKey } from '../core/characters.js?v=2026.12.16-c';
+import { countInHtml, replaceInHtml, countInText, replaceInText, highlight } from '../core/replace.js?v=2026.12.16-c';
+import { pickColor, colorButtonHtml } from '../core/colorpicker.js?v=2026.12.16-c';
+import { campaignFieldHtml, bindCampaignField } from '../core/campaign.js?v=2026.12.16-c';
+import { COVER_SHAPES, shapeOfImg, STAMP_COLORS as RULE_COLORS } from '../core/cover.js?v=2026.12.16-c';
+import { tagColor } from '../core/listtools.js?v=2026.12.16-c';
 
 setupPage('edit');
 const app = $('#app');
@@ -1453,10 +1453,43 @@ function panelDesign(box) {
     ${sw('hideAvatar', d.hideAvatar, '스탠딩(아바타) 숨김')}
     ${sw('faceCrop', d.faceCrop, '얼굴 위주 크롭 (상단 1:1)')}
     ${sw('avatarNoBg', d.avatarNoBg, '스탠딩 배경 숨김')}
+    ${isRoll20 ? `<h4>Roll20 모양</h4>
+      <div class="seg-btns wide" id="p-r20theme">
+        <button data-v=""${!d.r20Theme ? ' class="on"' : ''}>기본</button>
+        <button data-v="tistory"${d.r20Theme === 'tistory' ? ' class="on"' : ''}>티스토리 테마</button>
+      </div>
+      ${d.r20Theme === 'tistory' ? `
+        <p class="hint">티스토리 테마(티알 스타일 커스텀)의 CSS와 같은 모양으로 보여요. 색은 테마의 변수 값과 같게 맞춰 주세요.</p>
+        <div class="r20-vars">${Object.entries(R20_VAR_LABELS).map(([k, l]) => `
+          <label class="r20-var"><span>${l} <small class="meta">--${k}</small></span>
+            <input type="color" data-r20="${k}" value="${toHex(d.r20Vars[k])}"><input type="text" data-r20t="${k}" value="${esc(d.r20Vars[k])}" spellcheck="false"></label>`).join('')}</div>
+        <details class="r20-paste"><summary>테마의 CSS 변수 붙여 넣기</summary>
+          <p class="hint">티스토리 스킨 CSS에서 <code>--general1-bg: #…;</code> 처럼 변수를 정한 부분을 복사해 붙여 넣으면 한 번에 맞춰요.</p>
+          <textarea id="p-r20paste" rows="6" spellcheck="false" placeholder=":root { --general1-bg: #2b2b2b; --general1-txt: #eee; … }"></textarea>
+          <div class="row end"><button class="btn small" id="p-r20apply">변수 적용</button></div>
+        </details>` : ''}` : ''}
     ${hasMine || hasTable ? `<h4>Roll20 로그 전용</h4>
       ${hasMine ? sw('mineGray', d.mineGray, '내 메시지 색 통일', '내가 쓴 메시지의 배경을 회색으로 바꿔요.') : ''}
       ${hasTable ? sw('tableFit', d.tableFit, '표 너비 최적화', '캐릭터 시트·주사위 표의 너비를 화면 크기에 맞춰요.') : ''}` : ''}
     ${fontControls(d)}`;
+  box.querySelector('#p-r20theme')?.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-v]');
+    if (b) change(() => { log.design.r20Theme = b.dataset.v; }, { all: true });
+  });
+  const setVar = (k, v) => change(() => { log.design.r20Vars = { ...log.design.r20Vars, [k]: v }; }, { all: true });
+  box.querySelectorAll('[data-r20]').forEach((inp) => inp.addEventListener('change', () => setVar(inp.dataset.r20, inp.value)));
+  box.querySelectorAll('[data-r20t]').forEach((inp) => inp.addEventListener('change', () => { if (inp.value.trim()) setVar(inp.dataset.r20t, inp.value.trim()); }));
+  box.querySelector('#p-r20apply')?.addEventListener('click', () => {
+    const text = box.querySelector('#p-r20paste').value;
+    const found = {};
+    for (const k of Object.keys(R20_VAR_LABELS)) {
+      const m = text.match(new RegExp(`--${k}\\s*:\\s*([^;}\\n]+)`));
+      if (m) found[k] = m[1].trim();
+    }
+    if (!Object.keys(found).length) return toast('붙여 넣은 내용에서 --general1-bg 같은 변수를 찾지 못했어요.', true);
+    change(() => { log.design.r20Vars = { ...log.design.r20Vars, ...found }; }, { all: true });
+    toast(`변수 ${Object.keys(found).length}개를 적용했어요.`);
+  });
   box.querySelector('#p-theme').onclick = (e) => {
     const b = e.target.closest('[data-v]');
     if (b) change(() => { log.design.theme = b.dataset.v; }, { all: true });

@@ -2,7 +2,7 @@
 // 채팅 아카이브를 저장한 페이지, 또는 채팅을 복사해서 붙여 넣은 HTML 조각 모두 지원.
 // 각 메시지는 <div class="message general|rollresult|emote|desc|private ...">이고,
 // 같은 사람이 연달아 말하면 이름(.by)과 아바타가 생략된다.
-import { sanitizeHTML, collapseWhitespace, absUrl } from './common.js?v=2026.12.16-a';
+import { sanitizeHTML, collapseWhitespace, absUrl } from './common.js?v=2026.12.16-c';
 
 const ROLL20_BASE = 'https://app.roll20.net/';
 const JUNK = ':scope > .spacer, :scope > .avatar, :scope > .tstamp, :scope > .by, .flyout, .backing, .clear';
@@ -13,6 +13,8 @@ export function isRoll20(doc) {
 
 // /desc 로 쓴 문장을 모아 둘 캐릭터 이름
 export const DESC_NAME = 'desc';
+// 말한 사람 없이 쓴 감정 표현(/emas 등)을 모아 둘 캐릭터 이름
+export const EMAS_NAME = 'emas';
 
 export function parseRoll20(doc) {
   const messages = [];
@@ -44,9 +46,11 @@ export function parseRoll20(doc) {
 
     if (name && type !== 'desc' && type !== 'emote') lastName = name;
 
+    // /emas: 말한 사람·아바타 없는 감정 표현 → desc처럼 "emas" 한 캐릭터로 (아바타가 있는 /em은 그대로)
+    const emas = type === 'emote' && !name && !img;
     messages.push({
       tab: type === 'whisper' ? 'whisper' : 'main',
-      name: type === 'desc' ? DESC_NAME : name,   // /desc 문장은 코코포리아 system처럼 하나의 캐릭터로
+      name: type === 'desc' ? DESC_NAME : emas ? EMAS_NAME : name,   // /desc 문장은 코코포리아 system처럼 하나의 캐릭터로
       color: '',
       avatar: type === 'desc' ? '' : avatar,
       text,

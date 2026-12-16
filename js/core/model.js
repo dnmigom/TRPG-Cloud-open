@@ -50,8 +50,27 @@ export function defaultDesign(source = '') {
     fontSize: 15,
     mineGray: false,               // (Roll20) 내 메시지 색 통일
     tableFit: false,               // (Roll20) 표 너비 최적화
+    r20Theme: '',                  // (Roll20) '' = 기본 모양, 'tistory' = 티스토리 테마(티알 스타일 커스텀)와 같은 모양
+    r20Vars: { ...R20_THEME_VARS },  // (Roll20) 티스토리 테마의 색 변수
   };
 }
+
+// 티스토리 테마(티알 스타일 커스텀)에서 쓰는 CSS 변수와 처음 값.
+// 실제 값은 편집기 디자인 메뉴에서 테마의 변수를 붙여 넣거나 색을 골라 바꿀 수 있어요.
+export const R20_THEME_VARS = {
+  'general1-bg': '#ffffff', 'general1-txt': '#333333',   // 일반 메시지
+  'general2-bg': '#f4f4f4', 'general2-txt': '#333333',   // 내 메시지 (.you)
+  'em-bg': '#f5e4d3', 'em-txt': '#653e10',               // 감정 표현 (emote · emas)
+  'desc-bg': '#ffffff', 'desc-txt': '#333333',           // 묘사 (desc)
+  'divider-bg': '#dddddd',                               // 구분선·아바타 바탕
+};
+export const R20_VAR_LABELS = {
+  'general1-bg': '일반 메시지 배경', 'general1-txt': '일반 메시지 글자',
+  'general2-bg': '내 메시지 배경', 'general2-txt': '내 메시지 글자',
+  'em-bg': '감정 표현(emote) 배경', 'em-txt': '감정 표현 글자',
+  'desc-bg': '묘사(desc) 배경', 'desc-txt': '묘사 글자',
+  'divider-bg': '구분선',
+};
 
 export const FONTS = [
   { value: '', label: '기본 글꼴' },
@@ -125,7 +144,15 @@ export function normalizeLog(log) {
     }
   }
   log.descV1 = true;
+  // Roll20의 /emas 문장(이름 없는 감정 표현): "emas"라는 한 캐릭터로 묶고, 처음에는 이탤릭 나레이션으로
+  if (log.source?.startsWith('roll20') && !log.emasV1) {
+    let has = false;
+    for (const m of log.messages) if (m.type === 'emote' && (!m.name || m.name === 'emas') && !m.avatar) { m.name = 'emas'; has = true; }
+    if (has && !log.narrators.some((n) => n.name === 'emas')) log.narrators.push({ ...newNarrator('emas'), style: 'italic' });
+  }
+  log.emasV1 = true;
   log.design = { ...defaultDesign(log.source), ...log.design };
+  log.design.r20Vars = { ...R20_THEME_VARS, ...(log.design.r20Vars || {}) };
   for (const k of ['narration', 'narrationSplit', 'narrationInSecret']) delete log.design[k];
   log.imageMap ||= {};
   log.imagePrivacy ||= {};

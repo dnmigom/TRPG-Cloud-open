@@ -1,9 +1,9 @@
 // 공유: 정리본을 암호화해서 공개 사이트 저장소의 shared/ 폴더에 올린다.
 // 열쇠는 링크의 # 뒤에만 들어 있어서, 저장소를 뒤져도 열쇠 없이는 읽을 수 없다.
-import { REPO, commitFiles } from './github.js?v=2026.12.16-a';
-import { refKind } from './images.js?v=2026.12.16-a';
-import { visibleBlocks } from './render.js?v=2026.12.16-a';
-import { normalizeLog } from './model.js?v=2026.12.16-a';
+import { REPO, commitFiles } from './github.js?v=2026.12.16-c';
+import { refKind } from './images.js?v=2026.12.16-c';
+import { visibleBlocks } from './render.js?v=2026.12.16-c';
+import { normalizeLog } from './model.js?v=2026.12.16-c';
 
 const b64u = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const unb64u = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
@@ -71,6 +71,7 @@ export function buildSharedCopy(log) {
     tabOptions: log.tabOptions,
     editorV2: true,
     descV1: true,
+    emasV1: true,
     design: log.design,
     narrators: log.narrators,
     readerFilters: log.readerFilters,

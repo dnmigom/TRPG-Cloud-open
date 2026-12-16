@@ -2,7 +2,7 @@
 // { messages: [{ name, color, text, type, extend: { roll: {...} }, channel, channelName,
 //                createdAt, iconImage }], images: { 해시: "data:image/png;base64,..." } }
 // 아이콘은 iconImage(해시) → images[해시] 로 연결된다.
-import { textToHtml } from './common.js?v=2026.12.16-a';
+import { textToHtml } from './common.js?v=2026.12.16-c';
 
 export const EMBED_PREFIX = 'ccfolia-img:';
 

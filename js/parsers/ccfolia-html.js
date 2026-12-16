@@ -7,8 +7,8 @@
 //   </span>
 // </p>
 // 본문의 줄바꿈은 <br>이 아니라 실제 줄바꿈 문자로 들어 있다.
-import { textToHtml, styleColor, classifyRoll } from './common.js?v=2026.12.16-a';
-import { EMBED_PREFIX } from './ccfolia-json.js?v=2026.12.16-a';
+import { textToHtml, styleColor, classifyRoll } from './common.js?v=2026.12.16-c';
+import { EMBED_PREFIX } from './ccfolia-json.js?v=2026.12.16-c';
 
 export function isCcfoliaHtml(doc) {
   if (isCcfoliaHtmlV2(doc)) return true;
