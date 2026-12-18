@@ -1,32 +1,32 @@
 // 편집 화면
 //  - 코코포리아 로그: 블록 편집 (분할·삽화·BGM·대사 추가, 탭/캐릭터/삽화/디자인 설정, 블록 선택 모드)
 //  - Roll20 로그: 메시지 편집 (추가·편집·삭제, 일괄 편집, 디자인 옵션)
-import { CONFIG } from '../../config.js?v=2026.12.16-e';
-import { getToken, listFiles, cdnUrl, REPO } from '../core/github.js?v=2026.12.16-e';
+import { CONFIG } from '../../config.js?v=2026.12.18-b';
+import { getToken, listFiles, cdnUrl, REPO } from '../core/github.js?v=2026.12.18-b';
 import {
   loadLog, saveLog, deleteLog, loadOriginal, loadSettings, saveSettings, designGroup, loadIndex,
-} from '../core/store.js?v=2026.12.16-e';
-import { parseLogFile, decodeBytes } from '../parsers/detect.js?v=2026.12.16-e';
-import { sanitizeHTML, esc } from '../parsers/common.js?v=2026.12.16-e';
+} from '../core/store.js?v=2026.12.18-b';
+import { parseLogFile, decodeBytes } from '../parsers/detect.js?v=2026.12.18-b';
+import { sanitizeHTML, esc } from '../parsers/common.js?v=2026.12.18-b';
 import {
   normalizeLog, readerTabs, effTab, CHAT_TAB, R20_VAR_LABELS, nextId, indexOfId, tabSetting, TAB_TYPES, FONTS, plainText, isRoll20Hidden, newNarrator, renameSpeaker, STATUSES, speakerVisible,
-} from '../core/model.js?v=2026.12.16-e';
+} from '../core/model.js?v=2026.12.18-b';
 import {
   collectImageRefs, refKind, migrateImages, replaceWithFile, replaceWithUrl, retryImage, changePrivacy,
   storeImages, PRIVATE_PREFIX, EMBED_PREFIX,
   removeImage,
-} from '../core/images.js?v=2026.12.16-e';
-import { LOCK_SRC, MISSING_SRC, resolvePrivateImages } from '../core/private-images.js?v=2026.12.16-e';
-import { publishShare, unpublishShare, shareUrl } from '../core/share.js?v=2026.12.16-e';
+} from '../core/images.js?v=2026.12.18-b';
+import { LOCK_SRC, MISSING_SRC, resolvePrivateImages } from '../core/private-images.js?v=2026.12.18-b';
+import { publishShare, unpublishShare, shareUrl } from '../core/share.js?v=2026.12.18-b';
 import {
   renderBlock, renderList, decorate, applyDesign, sectionNumbers, displayText, storeText, toHex, randomColor, youtubeId, imgSrcAttrs, statusBadge, dateRange,
-} from '../core/render.js?v=2026.12.16-e';
-import { $, setupPage, toast, busy, copyText, downloadFile, getTheme, params } from '../core/ui.js?v=2026.12.16-e';
-import { countInHtml, replaceInHtml, countInText, replaceInText, highlight } from '../core/replace.js?v=2026.12.16-e';
-import { pickColor, colorButtonHtml } from '../core/colorpicker.js?v=2026.12.16-e';
-import { campaignFieldHtml, bindCampaignField } from '../core/campaign.js?v=2026.12.16-e';
-import { COVER_SHAPES, shapeOfImg, STAMP_COLORS as RULE_COLORS } from '../core/cover.js?v=2026.12.16-e';
-import { tagColor } from '../core/listtools.js?v=2026.12.16-e';
+} from '../core/render.js?v=2026.12.18-b';
+import { $, setupPage, toast, busy, copyText, downloadFile, getTheme, params } from '../core/ui.js?v=2026.12.18-b';
+import { countInHtml, replaceInHtml, countInText, replaceInText, highlight } from '../core/replace.js?v=2026.12.18-b';
+import { pickColor, colorButtonHtml } from '../core/colorpicker.js?v=2026.12.18-b';
+import { campaignFieldHtml, bindCampaignField } from '../core/campaign.js?v=2026.12.18-b';
+import { COVER_SHAPES, shapeOfImg, STAMP_COLORS as RULE_COLORS } from '../core/cover.js?v=2026.12.18-b';
+import { tagColor } from '../core/listtools.js?v=2026.12.18-b';
 
 setupPage('edit');
 const app = $('#app');

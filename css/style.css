@@ -752,7 +752,7 @@ html.sheet-open { overflow: hidden; }
 .ticket-img { min-height: calc(190px * var(--s)); }
 .ticket-status { position: absolute; top: 10px; left: 10px; z-index: 3; }
 .ticket-info { position: relative; display: flex; flex-direction: column; gap: 3px; padding: 14px 16px 12px 18px; min-width: 0;
-  border-left: 2px dashed var(--line); }
+  border-left: 1px solid var(--line); }
 .ticket-info::before, .ticket-info::after { content: ""; position: absolute; left: calc(var(--notch) * -1 - 1px); width: calc(var(--notch) * 2); height: calc(var(--notch) * 2);
   border-radius: 50%; background: var(--bg); border: 1px solid var(--line); }
 .ticket-info::before { top: calc(var(--notch) * -1 - 1px); }
@@ -765,7 +765,7 @@ html.sheet-open { overflow: hidden; }
 @media (max-width: 640px) {
   .cards .ticket, .ticket { grid-template-columns: 1fr; }
   .ticket-img { min-height: calc(150px * var(--s)); }
-  .ticket-info { border-left: none; border-top: 2px dashed var(--line); }
+  .ticket-info { border-left: none; border-top: 1px solid var(--line); }
   .ticket-info::before, .ticket-info::after { display: none; }
 }
 /* 편집기 카드 미리보기: 가로형 */
@@ -916,16 +916,16 @@ html.sheet-open { overflow: hidden; }
 
 /* ===== Roll20 로그 · 티스토리 테마(티알 스타일 커스텀)와 같은 모양 =====
    색은 편집기 디자인 메뉴의 변수(--general1-bg 등)를 따라가요. */
-.r20-tistory .msg { background-color: var(--general1-bg) !important; color: var(--general1-txt) !important;
-  font-size: 15px; line-height: 120%; border-top: 1px solid var(--divider-bg); border-bottom: none !important; border-radius: 0 !important;
-  padding: 6px 10px 7px !important; margin: 0 !important; }
+/* 구분선·줄 간격·이름과 대사 사이 간격은 기본 모양 그대로 두고, 색만 테마를 따라가요 */
+.r20-tistory .msg { background-color: var(--general1-bg) !important; color: var(--general1-txt) !important; }
 .r20-tistory .msg.mine { background-color: var(--general2-bg) !important; color: var(--general2-txt) !important; }
 .r20-tistory .msg .msg-name { color: inherit !important; filter: opacity(0.7); }
 .r20-tistory .msg .msg-text, .r20-tistory .msg .msg-time { color: inherit !important; }
 .r20-tistory .msg.type-emote { background-color: var(--em-bg) !important; color: var(--em-txt) !important; }
 .r20-tistory .msg.type-desc { background-color: var(--desc-bg) !important; color: var(--desc-txt) !important; }
-.r20-tistory .msg.type-desc .msg-text, .r20-tistory .msg.type-desc .msg-text * { font-style: normal !important; font-size: 15px; }
-.r20-tistory .msg-avatar { width: 23px !important; height: auto !important; aspect-ratio: auto !important; border-radius: 1px !important; background-color: var(--divider-bg); object-fit: contain; }
+.r20-tistory .msg.type-desc .msg-text, .r20-tistory .msg.type-desc .msg-text * { font-style: normal !important; }
+/* 아바타 크기·모양은 기본 그대로, 바탕색만 테마의 구분선 색 */
+.r20-tistory .msg-avatar { background-color: var(--divider-bg); }
 .r20-tistory .msg.type-emote .msg-avatar { background-color: transparent; }
 .r20-tistory .msg-text img { margin: 0 auto; }
 /* 다이스롤 표: 투명 바탕, 줄마다 옅은 흰색, 세 번째 줄은 조금 더 밝게 */
@@ -945,9 +945,15 @@ html.sheet-open { overflow: hidden; }
 .r20-paste { margin-top: 8px; }
 .r20-paste summary { cursor: pointer; font-weight: 700; font-size: 13px; }
 .r20-paste textarea { width: 100%; font-family: ui-monospace, monospace; font-size: 12px; }
-.r20-tistory .blk, .r20-tistory.d-dividers .blk, .r20-tistory .blk + .blk { border-color: var(--divider-bg) !important; }
 
 /* 대표 이미지 출처 (목록 카드 · 편집기 미리보기) */
 .cover-credit { position: absolute; left: 6px; bottom: 5px; z-index: 2; max-width: calc(100% - 12px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font-size: 10px; line-height: 1.3; padding: 1px 5px; border-radius: 3px; color: #fff; background: #0008; pointer-events: none; }
 .mini-img .cover-credit { font-size: 9px; }
+/* 로그 올리기: 로그 기본 정보 (접지 않고 처음부터 펼쳐 둠) */
+.pre-info { border: none; border-top: 1px solid var(--line); border-radius: 0; padding: 12px 0 0; margin-top: 14px; }
+.pre-info h3 { margin: 0; font-size: 15px; }
+.pre-info h3 small { font-weight: 400; font-size: 12px; color: var(--muted); margin-left: 6px; }
+/* 이미지 그룹 색 고르기 */
+.group-color-pop { width: auto; min-width: 0; }
+.group-color-pop .lt-palette { padding: 4px; }

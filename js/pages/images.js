@@ -1,14 +1,14 @@
 // 이미지: 올린 이미지 전부 보기 + "이미지 올리기" 창 (imgBB 대신 쓰는 곳)
 //   공개 이미지 = 공개 이미지 저장소의 images/ (CDN 주소로 어디든 붙여 넣기)
 //   비공개 이미지 = 비공개 데이터 저장소의 images/ (로그 안에서만 보임)
-import { CONFIG } from '../../config.js?v=2026.12.16-e';
-import { getToken, listFiles, cdnUrl, REPO, readJSON, commitFiles, readBytes, isPublicImageUrl } from '../core/github.js?v=2026.12.16-e';
-import { loadIndex, loadLog, saveLog } from '../core/store.js?v=2026.12.16-e';
-import { uploadFiles, PRIVATE_PREFIX, collectImageRefs, remapRef } from '../core/images.js?v=2026.12.16-e';
-import { esc, imgSrcAttrs } from '../core/render.js?v=2026.12.16-e';
-import { resolvePrivateImages } from '../core/private-images.js?v=2026.12.16-e';
-import { createListTools } from '../core/listtools.js?v=2026.12.16-e';
-import { $, setupPage, toast, busy, copyText, openSheet } from '../core/ui.js?v=2026.12.16-e';
+import { CONFIG } from '../../config.js?v=2026.12.18-b';
+import { getToken, listFiles, cdnUrl, REPO, readJSON, commitFiles, readBytes, isPublicImageUrl } from '../core/github.js?v=2026.12.18-b';
+import { loadIndex, loadLog, saveLog } from '../core/store.js?v=2026.12.18-b';
+import { uploadFiles, PRIVATE_PREFIX, collectImageRefs, remapRef } from '../core/images.js?v=2026.12.18-b';
+import { esc, imgSrcAttrs } from '../core/render.js?v=2026.12.18-b';
+import { resolvePrivateImages } from '../core/private-images.js?v=2026.12.18-b';
+import { createListTools } from '../core/listtools.js?v=2026.12.18-b';
+import { $, setupPage, toast, busy, copyText, openSheet } from '../core/ui.js?v=2026.12.18-b';
 
 setupPage('images');
 document.title = `이미지 · ${CONFIG.SITE_TITLE}`;
@@ -339,6 +339,37 @@ async function moveImages(list, to) {
   toast(`${list.length}장을 ${to === 'private' ? '비공개' : '공개'}로 바꿨어요.${result.fixed ? ` 로그 ${result.fixed}개의 주소도 바꿨어요.` : ''}`);
 }
 
+// 그룹 색 고르기: 필터의 옵션 색 편집과 같은 색 목록
+const COLOR_NAMES = ['회색', '갈색', '주황', '노랑', '초록', '파랑', '보라', '분홍', '빨강'];
+function openGroupColor(g, anchor) {
+  document.querySelector('.lt-pop')?.dispatchEvent(new Event('lt-close'));
+  const pop = document.createElement('div');
+  pop.className = 'lt-pop group-color-pop';
+  pop.innerHTML = `<div class="lt-pop-title">"${esc(g.name)}" 그룹 색</div>
+    <div class="lt-palette">${COLOR_NAMES.map((n, k) => `<button type="button" class="lt-dot t${k}${(g.color ?? 0) === k ? ' on' : ''}" data-c="${k}" title="${n}"></button>`).join('')}</div>`;
+  document.body.appendChild(pop);
+  const r = anchor.getBoundingClientRect();
+  pop.style.left = `${Math.max(8, Math.min(window.innerWidth - pop.offsetWidth - 8, r.left))}px`;
+  pop.style.top = `${r.bottom + 6}px`;
+  const outside = (e) => { if (!pop.contains(e.target) && !anchor.contains(e.target)) close(); };
+  const key = (e) => { if (e.key === 'Escape') close(); };
+  function close() {
+    pop.remove();
+    document.removeEventListener('pointerdown', outside, true);
+    document.removeEventListener('keydown', key, true);
+  }
+  setTimeout(() => { document.addEventListener('pointerdown', outside, true); document.addEventListener('keydown', key, true); }, 0);
+  pop.addEventListener('lt-close', close);
+  pop.addEventListener('click', async (e) => {
+    const c = e.target.closest('[data-c]');
+    if (!c) return;
+    g.color = Number(c.dataset.c);
+    close();
+    draw();
+    await saveGroups('이미지 그룹 색 변경');
+  });
+}
+
 $('#group-tabs')?.addEventListener('click', async (e) => {
   const tab = e.target.closest('[data-g]');
   if (tab) { activeGroup = tab.dataset.g; picked.clear(); draw(); return; }
@@ -354,7 +385,7 @@ $('#group-tabs')?.addEventListener('click', async (e) => {
     draw();
     await saveGroups('이미지 그룹 순서 변경');
   }
-  if (act === 'color' && g) { g.color = ((g.color ?? 0) + 1) % 9; draw(); await saveGroups(); }
+  if (act === 'color' && g) openGroupColor(g, e.target.closest('[data-gact]'));
   if (act === 'remove' && g && confirm(`"${g.name}" 그룹을 지울까요? (이미지는 지워지지 않아요)`)) {
     groups.groups = groups.groups.filter((x) => x !== g);
     activeGroup = '';

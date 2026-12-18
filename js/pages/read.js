@@ -1,15 +1,15 @@
 // 읽기 화면: read.html?id=… (내 보관함) 또는 read.html?share=…#k=… (공유 링크)
-import { CONFIG } from '../../config.js?v=2026.12.16-e';
-import { loadLog, loadSettings } from '../core/store.js?v=2026.12.16-e';
-import { loadShared } from '../core/share.js?v=2026.12.16-e';
-import { tabSetting, effTab, sortTabs } from '../core/model.js?v=2026.12.16-e';
-import { tagColor } from '../core/listtools.js?v=2026.12.16-e';
-import { STAMP_COLORS as RULE_COLORS } from '../core/cover.js?v=2026.12.16-e';
+import { CONFIG } from '../../config.js?v=2026.12.18-b';
+import { loadLog, loadSettings } from '../core/store.js?v=2026.12.18-b';
+import { loadShared } from '../core/share.js?v=2026.12.18-b';
+import { tabSetting, effTab, sortTabs } from '../core/model.js?v=2026.12.18-b';
+import { tagColor } from '../core/listtools.js?v=2026.12.18-b';
+import { STAMP_COLORS as RULE_COLORS } from '../core/cover.js?v=2026.12.18-b';
 import {
   renderBlock, renderList, decorate, applyDesign, setLogFont, visibleBlocks, setupBgmPlayer, statusBadge, infoHtml, imgSrcAttrs, esc,
-} from '../core/render.js?v=2026.12.16-e';
-import { resolvePrivateImages } from '../core/private-images.js?v=2026.12.16-e';
-import { $, setupPage, getTheme, params } from '../core/ui.js?v=2026.12.16-e';
+} from '../core/render.js?v=2026.12.18-b';
+import { resolvePrivateImages } from '../core/private-images.js?v=2026.12.18-b';
+import { $, setupPage, getTheme, params } from '../core/ui.js?v=2026.12.18-b';
 
 const shareId = params.get('share');
 const id = params.get('id');

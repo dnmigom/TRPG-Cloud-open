@@ -2,7 +2,7 @@
 // 채팅 아카이브를 저장한 페이지, 또는 채팅을 복사해서 붙여 넣은 HTML 조각 모두 지원.
 // 각 메시지는 <div class="message general|rollresult|emote|desc|private ...">이고,
 // 같은 사람이 연달아 말하면 이름(.by)과 아바타가 생략된다.
-import { sanitizeHTML, collapseWhitespace, absUrl } from './common.js?v=2026.12.16-e';
+import { sanitizeHTML, collapseWhitespace, absUrl } from './common.js?v=2026.12.18-b';
 
 const ROLL20_BASE = 'https://app.roll20.net/';
 const JUNK = ':scope > .spacer, :scope > .avatar, :scope > .tstamp, :scope > .by, .flyout, .backing, .clear';

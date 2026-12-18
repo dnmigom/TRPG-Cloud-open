@@ -1,24 +1,24 @@
 // 로그 올리기 화면 (목록 화면 위에 창으로 떠요): ① 파일 읽기 → ② 미리보기 + 이미지별 공개/비공개 선택 → ③ 보관
-import { CONFIG } from '../../config.js?v=2026.12.16-e';
-import { getToken } from '../core/github.js?v=2026.12.16-e';
-import { parseLogFile, SOURCES } from '../parsers/detect.js?v=2026.12.16-e';
-import { collectImageRefs, refKind, migrateImages, EMBED_PREFIX } from '../core/images.js?v=2026.12.16-e';
-import { loadIndex, saveLog, newLogId, loadSettings, designGroup, loadCharacters } from '../core/store.js?v=2026.12.16-e';
-import { renderBlock, decorate, applyDesign, esc } from '../core/render.js?v=2026.12.16-e';
-import { MISSING_SRC } from '../core/private-images.js?v=2026.12.16-e';
-import { $, toast, busy, getTheme } from '../core/ui.js?v=2026.12.16-e';
-import { STATUSES, tabSetting, readerTabs } from '../core/model.js?v=2026.12.16-e';
-import { campaignFieldHtml, bindCampaignField } from '../core/campaign.js?v=2026.12.16-e';
-import { shapeOfFile, shapeOfUrl } from '../core/cover.js?v=2026.12.16-e';
-import { removeImage } from '../core/images.js?v=2026.12.16-e';
-import { storeImages } from '../core/images.js?v=2026.12.16-e';
+import { CONFIG } from '../../config.js?v=2026.12.18-b';
+import { getToken } from '../core/github.js?v=2026.12.18-b';
+import { parseLogFile, SOURCES } from '../parsers/detect.js?v=2026.12.18-b';
+import { collectImageRefs, refKind, migrateImages, EMBED_PREFIX } from '../core/images.js?v=2026.12.18-b';
+import { loadIndex, saveLog, newLogId, loadSettings, designGroup, loadCharacters } from '../core/store.js?v=2026.12.18-b';
+import { renderBlock, decorate, applyDesign, esc } from '../core/render.js?v=2026.12.18-b';
+import { MISSING_SRC } from '../core/private-images.js?v=2026.12.18-b';
+import { $, toast, busy, getTheme } from '../core/ui.js?v=2026.12.18-b';
+import { STATUSES, tabSetting, readerTabs } from '../core/model.js?v=2026.12.18-b';
+import { campaignFieldHtml, bindCampaignField } from '../core/campaign.js?v=2026.12.18-b';
+import { shapeOfFile, shapeOfUrl } from '../core/cover.js?v=2026.12.18-b';
+import { removeImage } from '../core/images.js?v=2026.12.18-b';
+import { storeImages } from '../core/images.js?v=2026.12.18-b';
 
 // app: 화면을 그릴 상자
 export function mountUpload(app) {
 
   app.innerHTML = `
     <section class="card">
-      <h2>① 로그 고르기</h2>
+      <h2>로그 업로드</h2>
       <p class="hint">코코포리아는 HTML·JSON 모두, Roll20은 HTML을 올릴 수 있어요. 코코포리아는 아이콘과 시간까지 들어 있는 <b>JSON</b>을 추천해요.</p>
       <div class="seg-btns" id="src-mode">
         <button type="button" data-m="file" class="on">📄 파일 올리기</button>
@@ -26,22 +26,22 @@ export function mountUpload(app) {
       </div>
       <div class="form">
         <label class="src-file">로그 파일 <input type="file" id="file" accept=".html,.htm,.json"></label>
-        <label class="src-paste" hidden>로그 코드 <small>(티스토리 HTML 편집 화면 등에서 복사한 로그 HTML, 또는 코코포리아 JSON 내용)</small>
+        <label class="src-paste" hidden>로그 코드 <small>티스토리 HTML을 포함한 전체 HTML 로그 또는 코코포리아 JSON</small>
           <textarea id="paste" rows="8" spellcheck="false" placeholder="여기에 복사한 코드를 붙여 넣어 주세요 (Ctrl+V)"></textarea>
           <span class="meta" id="paste-size"></span>
         </label>
-        <label>제목 <input type="text" id="title" placeholder="비워 두면 파일 이름을 써요"></label>
-        <label>부제목 <small>(선택 · 제목 바로 아래에 작게 보여요)</small><input type="text" id="subtitle" placeholder="비워 두면 표시하지 않아요"></label>
+        <label>제목 <input type="text" id="title" placeholder="공백 시 '제목 없음'으로 저장"></label>
+        <label>부제목 <input type="text" id="subtitle" placeholder="공백 시 표시 안 함"></label>
         <label>룰</label>
         <div id="campaign-wrap">${campaignFieldHtml('', [])}</div>
       </div>
-      <details class="pre-info">
-        <summary>📇 목록 카드 정보도 미리 적기 <small>(선택 · 나중에 편집기 [기본] 탭에서 바꿀 수 있어요)</small></summary>
+      <div class="pre-info">
+        <h3>로그 기본 정보 <small>추후 편집기 '기본' 탭에서 변경 가능</small></h3>
         <div class="form">
           <label>상태 <select id="status"><option value="">표시 안 함</option>
             ${Object.entries(STATUSES).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label>
           <label>GM <input type="text" id="gm" placeholder="GM 이름"></label>
-          <label>PL <input type="text" id="pl" placeholder="여러 명이면 쉼표로 구분 (예: 단미, 하논)"></label>
+          <label>PL <input type="text" id="pl" placeholder="여러 명이면 쉼표로 구분"></label>
           <div class="date-pair">
             <label>시작 날짜 <input type="date" id="start"></label>
             <label>종료 날짜 <input type="date" id="end"></label>
@@ -55,7 +55,7 @@ export function mountUpload(app) {
           <label>포스터 모양 <select id="cover-shape">
             <option value="">자동 (이미지 비율로)</option><option value="portrait">▯ 세로형</option><option value="landscape">▭ 가로형</option></select></label>
         </div>
-      </details>
+      </div>
       <div class="row end"><button id="btn-parse" class="btn primary">읽어 오기</button></div>
     </section>
     <section id="step2" class="card" hidden></section>`;
@@ -81,8 +81,7 @@ export function mountUpload(app) {
     $('#src-mode').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.m === m));
     app.querySelector('.src-file').hidden = m !== 'file';
     app.querySelector('.src-paste').hidden = m !== 'paste';
-    $('#title').placeholder = m === 'paste' ? "비워 두면 '붙여 넣은 로그'로 저장해요" : '비워 두면 파일 이름을 써요';
-    if (m === 'paste') $('#paste').focus();
+if (m === 'paste') $('#paste').focus();
   });
   $('#paste').addEventListener('input', () => {
     const n = $('#paste').value.length;
@@ -261,7 +260,7 @@ export function mountUpload(app) {
       const now = new Date().toISOString();
       Object.assign(log, {
         id,
-        title: $('#title').value.trim() || (file.name.startsWith('pasted-log.') ? '붙여 넣은 로그' : file.name.replace(/\.(html?|json)$/i, '')),
+        title: $('#title').value.trim() || '제목 없음',
         subtitle: $('#subtitle').value.trim(),
         campaign: campaignField.get(),
         status: $('#status').value,
