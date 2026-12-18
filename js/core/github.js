@@ -1,5 +1,5 @@
 // GitHub API 연결 담당 (저장소 3개)
-import { CONFIG } from '../../config.js?v=2026.12.18-b';
+import { CONFIG } from '../../config.js?v=2026.12.18-d';
 
 const API = 'https://api.github.com';
 const TOKEN_KEY = 'trpg-log:token';

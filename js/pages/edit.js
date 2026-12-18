@@ -1,32 +1,32 @@
 // 편집 화면
 //  - 코코포리아 로그: 블록 편집 (분할·삽화·BGM·대사 추가, 탭/캐릭터/삽화/디자인 설정, 블록 선택 모드)
 //  - Roll20 로그: 메시지 편집 (추가·편집·삭제, 일괄 편집, 디자인 옵션)
-import { CONFIG } from '../../config.js?v=2026.12.18-b';
-import { getToken, listFiles, cdnUrl, REPO } from '../core/github.js?v=2026.12.18-b';
+import { CONFIG } from '../../config.js?v=2026.12.18-d';
+import { getToken, listFiles, cdnUrl, REPO } from '../core/github.js?v=2026.12.18-d';
 import {
   loadLog, saveLog, deleteLog, loadOriginal, loadSettings, saveSettings, designGroup, loadIndex,
-} from '../core/store.js?v=2026.12.18-b';
-import { parseLogFile, decodeBytes } from '../parsers/detect.js?v=2026.12.18-b';
-import { sanitizeHTML, esc } from '../parsers/common.js?v=2026.12.18-b';
+} from '../core/store.js?v=2026.12.18-d';
+import { parseLogFile, decodeBytes } from '../parsers/detect.js?v=2026.12.18-d';
+import { sanitizeHTML, esc } from '../parsers/common.js?v=2026.12.18-d';
 import {
   normalizeLog, readerTabs, effTab, CHAT_TAB, R20_VAR_LABELS, nextId, indexOfId, tabSetting, TAB_TYPES, FONTS, plainText, isRoll20Hidden, newNarrator, renameSpeaker, STATUSES, speakerVisible,
-} from '../core/model.js?v=2026.12.18-b';
+} from '../core/model.js?v=2026.12.18-d';
 import {
   collectImageRefs, refKind, migrateImages, replaceWithFile, replaceWithUrl, retryImage, changePrivacy,
   storeImages, PRIVATE_PREFIX, EMBED_PREFIX,
   removeImage,
-} from '../core/images.js?v=2026.12.18-b';
-import { LOCK_SRC, MISSING_SRC, resolvePrivateImages } from '../core/private-images.js?v=2026.12.18-b';
-import { publishShare, unpublishShare, shareUrl } from '../core/share.js?v=2026.12.18-b';
+} from '../core/images.js?v=2026.12.18-d';
+import { LOCK_SRC, MISSING_SRC, resolvePrivateImages } from '../core/private-images.js?v=2026.12.18-d';
+import { publishShare, unpublishShare, shareUrl } from '../core/share.js?v=2026.12.18-d';
 import {
   renderBlock, renderList, decorate, applyDesign, sectionNumbers, displayText, storeText, toHex, randomColor, youtubeId, imgSrcAttrs, statusBadge, dateRange,
-} from '../core/render.js?v=2026.12.18-b';
-import { $, setupPage, toast, busy, copyText, downloadFile, getTheme, params } from '../core/ui.js?v=2026.12.18-b';
-import { countInHtml, replaceInHtml, countInText, replaceInText, highlight } from '../core/replace.js?v=2026.12.18-b';
-import { pickColor, colorButtonHtml } from '../core/colorpicker.js?v=2026.12.18-b';
-import { campaignFieldHtml, bindCampaignField } from '../core/campaign.js?v=2026.12.18-b';
-import { COVER_SHAPES, shapeOfImg, STAMP_COLORS as RULE_COLORS } from '../core/cover.js?v=2026.12.18-b';
-import { tagColor } from '../core/listtools.js?v=2026.12.18-b';
+} from '../core/render.js?v=2026.12.18-d';
+import { $, setupPage, toast, busy, copyText, downloadFile, getTheme, params } from '../core/ui.js?v=2026.12.18-d';
+import { countInHtml, replaceInHtml, countInText, replaceInText, highlight } from '../core/replace.js?v=2026.12.18-d';
+import { pickColor, colorButtonHtml } from '../core/colorpicker.js?v=2026.12.18-d';
+import { campaignFieldHtml, bindCampaignField } from '../core/campaign.js?v=2026.12.18-d';
+import { COVER_SHAPES, shapeOfImg, STAMP_COLORS as RULE_COLORS } from '../core/cover.js?v=2026.12.18-d';
+import { tagColor } from '../core/listtools.js?v=2026.12.18-d';
 
 setupPage('edit');
 const app = $('#app');
@@ -100,7 +100,7 @@ function change(fn, { all = false } = {}) {
 
 // ================= 화면 틀 =================
 // 코코포리아·Roll20 모두 같은 편집기를 쓴다. 로그마다 다른 부분은 각 메뉴 안에서 알아서 보이거나 숨는다.
-const PANELS = [['basic', '기본'], ['tabs', '탭'], ['chars', '캐릭터'], ['illust', '삽화'], ['design', '디자인'], ['bulk', '일괄 편집'], ['share', '공유·원본']];
+const PANELS = [['basic', '기본'], ['tabs', '탭'], ['chars', '캐릭터'], ['illust', '삽화'], ['design', '디자인'], ['etc', '기타']];
 
 function layout() {
   app.innerHTML = `
@@ -659,7 +659,7 @@ function drawPanel() {
   const box = old.cloneNode(false);
   old.replaceWith(box);
   box.scrollTop = old.scrollTop;
-  ({ basic: panelBasic, tabs: panelTabs, chars: panelChars, illust: panelIllust, design: panelDesign, bulk: panelBulk, share: panelShare }[panel] || panelBasic)(box);
+  ({ basic: panelBasic, tabs: panelTabs, chars: panelChars, illust: panelIllust, design: panelDesign, etc: panelEtc }[panel] || panelBasic)(box);
   resolvePrivateImages(box);
 }
 
@@ -921,6 +921,7 @@ function panelTabs(box) {
 
 // ---------- 캐릭터 (발언자 · 스탠딩 · 이미지) ----------
 let campaigns = [];        // 다른 로그에서 쓴 룰들
+const pickedChars = new Set();   // 캐릭터 탭에서 일괄 변경하려고 고른 캐릭터
 let campaignColors = {};   // 목록 필터에서 정한 룰 색 (읽기 화면 룰 표시 색)
 function speakerDefaults() {
   const map = {};
@@ -1108,7 +1109,7 @@ function panelChars(box) {
     <div class="narr-cards">${log.narrators.map((n, i) => `
       <div class="narr-card" data-i="${i}">
         <div class="row">
-          <b class="narr-title">나레이션 캐릭터${log.narrators.length > 1 ? ` (${i + 1})` : ''}</b>
+          <b class="narr-title">나레이션 ${i + 1}</b>
           <select data-n="name">
             <option value="">선택 안 함</option>
             ${names.filter((x) => x === n.name || !narrNames.includes(x)).map((x) => `<option value="${esc(x)}"${x === n.name ? ' selected' : ''}>${esc(x)}</option>`).join('')}
@@ -1137,17 +1138,29 @@ function panelChars(box) {
       </div>`).join('')}</div>
     <button class="btn small wide-btn" id="p-addchat">＋ 잡담 캐릭터 추가</button>
 
-    <div class="row between"><h4>발언자 목록</h4>
+    <div class="row between"><h4>캐릭터 목록</h4>
       <button class="btn small ghost" id="p-sort">⇅ ${charSort === 'appear' ? '등장순' : '이름순'}</button></div>
     <p class="hint">토글을 끄면 그 캐릭터의 대사가 미리보기·읽기 화면·공유본에서 모두 빠져요(위쪽 "숨긴·끈 것만"을 켜면 다시 볼 수 있어요). <b>Alt+클릭</b>하면 그 캐릭터만 남기고, 다시 Alt+클릭하면 모두 켜져요.<br>
     🔒 비공개 이미지는 이 보관함에서만 보이고 공유본에서는 빠져요.</p>
     <div class="row"><input type="text" id="p-newchar" placeholder="추가할 캐릭터 이름 입력…"><button class="btn small primary" id="p-addchar">＋ 추가</button></div>
+    <div class="char-bulk${pickedChars.size ? ' on' : ''}">
+      <div class="row between"><b>☑ ${pickedChars.size ? `${pickedChars.size}명 선택` : '캐릭터 오른쪽 위 체크칸으로 여러 명을 고를 수 있어요'}</b>
+        <span class="row"><button class="btn small ghost" id="cb-all">모두 고르기</button>${pickedChars.size ? '<button class="btn small ghost" id="cb-none">선택 해제</button>' : ''}</span></div>
+      ${pickedChars.size ? `<div class="row cb-actions"><span class="meta">고른 캐릭터의 스탠딩 일괄 변경</span>
+        <label class="btn small">파일<input type="file" accept="image/*" id="cb-file" hidden></label>
+        <button class="btn small" id="cb-url">주소로</button>
+        <button class="btn small" id="cb-pick">저장소에서</button>
+        <button class="btn small danger" id="cb-none-av">🚫 스탠딩 없음</button>
+        <button class="btn small" id="cb-restore">↺ 스탠딩 되살리기</button>
+        <button class="btn small ghost" id="cb-clear" title="공통 스탠딩을 지우고 대사별 스탠딩으로">대사별로</button></div>` : ''}
+    </div>
     <div class="speakers">${names.map((name) => {
       const df = defs[name];
       const sp = log.speakers[name] || {};
       const visible = sp.visible !== false;
       const sts = standingsOf(name);
-      return `<div class="speaker${visible ? '' : ' off'}" data-name="${esc(name)}">
+      return `<div class="speaker${visible ? '' : ' off'}${pickedChars.has(name) ? ' picked' : ''}" data-name="${esc(name)}">
+        <label class="speaker-pick" title="일괄 변경할 캐릭터로 고르기"><input type="checkbox" data-sp="pick"${pickedChars.has(name) ? ' checked' : ''}></label>
         <div class="row speaker-top">
           <input type="checkbox" class="switch" data-sp="visible"${visible ? ' checked' : ''} title="출력에 표시 (Alt+클릭: 이 캐릭터만)">
           ${sp.noAvatar ? '<span class="speaker-avatar none" title="스탠딩 없음">없음</span>' : `<img class="speaker-avatar" ${thumb(sp.avatar || df.avatar)} alt="">`}
@@ -1217,6 +1230,31 @@ function panelChars(box) {
     };
   }
 
+  // ----- 여러 캐릭터 스탠딩 일괄 변경 -----
+  const pickedNow = () => names.filter((n) => pickedChars.has(n));
+  const applyAll = (fn, msg) => { const ns = pickedNow(); if (!ns.length) return; change(() => ns.forEach(fn), { all: true }); if (msg) toast(msg(ns.length)); };
+  box.querySelector('#cb-all').onclick = () => { names.forEach((n) => pickedChars.add(n)); drawPanel(); };
+  box.querySelector('#cb-none')?.addEventListener('click', () => { pickedChars.clear(); drawPanel(); });
+  box.querySelector('#cb-file')?.addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const res = await busy((p) => storeImages([{ key: 'a', blob: file, privacy: CONFIG.DEFAULT_IMAGE_PRIVACY, name: file.name }], p));
+    if (res) applyAll((n) => { const sp = spOf(n); sp.avatar = res.a; delete sp.noAvatar; }, (c) => `${c}명의 스탠딩을 바꿨어요. 로그도 저장해 주세요.`);
+  });
+  box.querySelector('#cb-url')?.addEventListener('click', () => {
+    const url = prompt('모든 대사에 쓸 스탠딩 이미지 주소')?.trim();
+    if (url) applyAll((n) => { const sp = spOf(n); sp.avatar = url; delete sp.noAvatar; }, (c) => `${c}명의 스탠딩을 바꿨어요.`);
+  });
+  box.querySelector('#cb-pick')?.addEventListener('click', async () => {
+    const ref = await pickRepoImage({ fromLog: true });
+    if (ref) applyAll((n) => { const sp = spOf(n); sp.avatar = ref; delete sp.noAvatar; }, (c) => `${c}명의 스탠딩을 바꿨어요.`);
+  });
+  box.querySelector('#cb-none-av')?.addEventListener('click', () => {
+    if (confirm(`고른 ${pickedNow().length}명의 모든 대사를 스탠딩 없이 보여 줄까요? ("스탠딩 되살리기"로 다시 켤 수 있어요)`)) applyAll((n) => { spOf(n).noAvatar = true; }, (c) => `${c}명을 스탠딩 없음으로 바꿨어요.`);
+  });
+  box.querySelector('#cb-restore')?.addEventListener('click', () => applyAll((n) => { delete spOf(n).noAvatar; }, (c) => `${c}명의 스탠딩을 되살렸어요.`));
+  box.querySelector('#cb-clear')?.addEventListener('click', () => applyAll((n) => { spOf(n).avatar = ''; delete spOf(n).noAvatar; }, (c) => `${c}명을 대사별 스탠딩으로 되돌렸어요.`));
+
   // ----- 발언자 목록 -----
   box.querySelector('#p-sort').onclick = () => { charSort = charSort === 'appear' ? 'name' : 'appear'; drawPanel(); };
   box.querySelector('#p-addchar').onclick = () => {
@@ -1273,6 +1311,11 @@ function panelChars(box) {
     const row = e.target.closest('.speaker');
     const k = e.target.dataset.sp;
     if (!row || !k) return;
+    if (k === 'pick') {
+      if (e.target.checked) pickedChars.add(row.dataset.name); else pickedChars.delete(row.dataset.name);
+      drawPanel();
+      return;
+    }
     const name = row.dataset.name;
     if (k === 'visible') change(() => { spOf(name).visible = e.target.checked; }, { all: true });
 if (k === 'color') change(() => { spOf(name).color = e.target.value; recordColor(name, e.target.value); }, { all: true });
@@ -1479,13 +1522,19 @@ function fontControls(d) {
 }
 
 // ---------- 일괄 편집 ----------
+// ---------- 기타: 일괄 편집 → 공유 · 원본 · 삭제 ----------
+function panelEtc(box) {
+  box.innerHTML = '<section class="etc-bulk"></section><section class="etc-share"></section>';
+  panelBulk(box.querySelector('.etc-bulk'));
+  panelShare(box.querySelector('.etc-share'));
+}
+
 function panelBulk(box) {
   const names = speakerNames();
   const hiddenCount = log.messages.filter(isRoll20Hidden).length;
   const myHidden = log.messages.filter((m) => m.kind === 'message' && m.hidden).length;
   const count = (fn) => log.messages.filter((m) => m.kind === 'message' && fn(m)).length;
   box.innerHTML = `
-
     <h4>특정 캐릭터 메시지 일괄 삭제</h4>
     <div class="row"><select id="b-who">${names.map((n) => `<option value="${esc(n)}">${esc(n)} (${count((m) => m.name === n)})</option>`).join('')}</select>
       <button class="btn small danger" id="b-delwho">삭제하기</button></div>

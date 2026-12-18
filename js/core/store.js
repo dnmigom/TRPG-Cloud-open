@@ -3,8 +3,8 @@
 //   logs/<id>/original.*     원본 파일 (절대 수정하지 않음)
 //   logs/<id>/log.json       정리본 (편집·되돌리기 대상)
 //   images/                  비공개 이미지
-import { REPO, readJSON, readBytes, commitFiles } from './github.js?v=2026.12.18-b';
-import { normalizeLog, INFO_FIELDS } from './model.js?v=2026.12.18-b';
+import { REPO, readJSON, readBytes, commitFiles } from './github.js?v=2026.12.18-d';
+import { normalizeLog, INFO_FIELDS } from './model.js?v=2026.12.18-d';
 
 const INDEX = 'index.json';
 export const logPath = (id) => `logs/${id}/log.json`;
