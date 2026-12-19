@@ -1,17 +1,17 @@
 // 로그 올리기 화면 (목록 화면 위에 창으로 떠요): ① 파일 읽기 → ② 미리보기 + 이미지별 공개/비공개 선택 → ③ 보관
-import { CONFIG } from '../../config.js?v=2026.12.19-a';
-import { getToken } from '../core/github.js?v=2026.12.19-a';
-import { parseLogFile, SOURCES } from '../parsers/detect.js?v=2026.12.19-a';
-import { collectImageRefs, refKind, migrateImages, EMBED_PREFIX } from '../core/images.js?v=2026.12.19-a';
-import { loadIndex, saveLog, newLogId, loadSettings, designGroup, loadCharacters } from '../core/store.js?v=2026.12.19-a';
-import { renderBlock, decorate, applyDesign, esc } from '../core/render.js?v=2026.12.19-a';
-import { MISSING_SRC } from '../core/private-images.js?v=2026.12.19-a';
-import { $, toast, busy, getTheme } from '../core/ui.js?v=2026.12.19-a';
-import { STATUSES, tabSetting, readerTabs } from '../core/model.js?v=2026.12.19-a';
-import { campaignFieldHtml, bindCampaignField } from '../core/campaign.js?v=2026.12.19-a';
-import { shapeOfFile, shapeOfUrl } from '../core/cover.js?v=2026.12.19-a';
-import { removeImage } from '../core/images.js?v=2026.12.19-a';
-import { storeImages } from '../core/images.js?v=2026.12.19-a';
+import { CONFIG } from '../../config.js?v=2026.12.19-b';
+import { getToken } from '../core/github.js?v=2026.12.19-b';
+import { parseLogFile, SOURCES } from '../parsers/detect.js?v=2026.12.19-b';
+import { collectImageRefs, refKind, migrateImages, EMBED_PREFIX } from '../core/images.js?v=2026.12.19-b';
+import { loadIndex, saveLog, newLogId, loadSettings, designGroup, loadCharacters } from '../core/store.js?v=2026.12.19-b';
+import { renderBlock, decorate, applyDesign, esc } from '../core/render.js?v=2026.12.19-b';
+import { MISSING_SRC } from '../core/private-images.js?v=2026.12.19-b';
+import { $, toast, busy, getTheme } from '../core/ui.js?v=2026.12.19-b';
+import { STATUSES, tabSetting, readerTabs } from '../core/model.js?v=2026.12.19-b';
+import { campaignFieldHtml, bindCampaignField } from '../core/campaign.js?v=2026.12.19-b';
+import { shapeOfFile, shapeOfUrl } from '../core/cover.js?v=2026.12.19-b';
+import { removeImage } from '../core/images.js?v=2026.12.19-b';
+import { storeImages } from '../core/images.js?v=2026.12.19-b';
 
 // app: 화면을 그릴 상자
 export function mountUpload(app) {

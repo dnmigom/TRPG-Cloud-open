@@ -1,7 +1,7 @@
 // 비공개 이미지 표시: <img src>로는 토큰을 보낼 수 없어서
 // API로 받아 브라우저 안에서 보여 준다. 한 번 받은 이미지는 브라우저에 저장해 두고 다시 쓴다.
-import { REPO, readBytes, getToken } from './github.js?v=2026.12.19-a';
-import { mimeOfPath } from './images.js?v=2026.12.19-a';
+import { REPO, readBytes, getToken } from './github.js?v=2026.12.19-b';
+import { mimeOfPath } from './images.js?v=2026.12.19-b';
 
 const CACHE_NAME = 'trpg-log-private-images-v1';
 const memo = new Map();

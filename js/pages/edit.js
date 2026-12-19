@@ -1,32 +1,32 @@
 // 편집 화면
 //  - 코코포리아 로그: 블록 편집 (분할·삽화·BGM·대사 추가, 탭/캐릭터/삽화/디자인 설정, 블록 선택 모드)
 //  - Roll20 로그: 메시지 편집 (추가·편집·삭제, 일괄 편집, 디자인 옵션)
-import { CONFIG } from '../../config.js?v=2026.12.19-a';
-import { getToken, listFiles, cdnUrl, REPO } from '../core/github.js?v=2026.12.19-a';
+import { CONFIG } from '../../config.js?v=2026.12.19-b';
+import { getToken, listFiles, cdnUrl, REPO } from '../core/github.js?v=2026.12.19-b';
 import {
   loadLog, saveLog, deleteLog, loadOriginal, loadSettings, saveSettings, designGroup, loadIndex,
-} from '../core/store.js?v=2026.12.19-a';
-import { parseLogFile, decodeBytes } from '../parsers/detect.js?v=2026.12.19-a';
-import { sanitizeHTML, esc } from '../parsers/common.js?v=2026.12.19-a';
+} from '../core/store.js?v=2026.12.19-b';
+import { parseLogFile, decodeBytes } from '../parsers/detect.js?v=2026.12.19-b';
+import { sanitizeHTML, esc } from '../parsers/common.js?v=2026.12.19-b';
 import {
   normalizeLog, readerTabs, effTab, CHAT_TAB, R20_VAR_LABELS, nextId, indexOfId, tabSetting, TAB_TYPES, FONTS, plainText, isRoll20Hidden, newNarrator, renameSpeaker, STATUSES, speakerVisible,
-} from '../core/model.js?v=2026.12.19-a';
+} from '../core/model.js?v=2026.12.19-b';
 import {
   collectImageRefs, refKind, migrateImages, replaceWithFile, replaceWithUrl, retryImage, changePrivacy,
   storeImages, PRIVATE_PREFIX, EMBED_PREFIX,
   removeImage,
-} from '../core/images.js?v=2026.12.19-a';
-import { LOCK_SRC, MISSING_SRC, resolvePrivateImages } from '../core/private-images.js?v=2026.12.19-a';
-import { publishShare, unpublishShare, shareUrl } from '../core/share.js?v=2026.12.19-a';
+} from '../core/images.js?v=2026.12.19-b';
+import { LOCK_SRC, MISSING_SRC, resolvePrivateImages } from '../core/private-images.js?v=2026.12.19-b';
+import { publishShare, unpublishShare, shareUrl } from '../core/share.js?v=2026.12.19-b';
 import {
   renderBlock, renderList, decorate, applyDesign, sectionNumbers, displayText, storeText, toHex, randomColor, youtubeId, imgSrcAttrs, statusBadge, dateRange,
-} from '../core/render.js?v=2026.12.19-a';
-import { $, setupPage, toast, busy, copyText, downloadFile, getTheme, params } from '../core/ui.js?v=2026.12.19-a';
-import { countInHtml, replaceInHtml, countInText, replaceInText, highlight } from '../core/replace.js?v=2026.12.19-a';
-import { pickColor, colorButtonHtml } from '../core/colorpicker.js?v=2026.12.19-a';
-import { campaignFieldHtml, bindCampaignField } from '../core/campaign.js?v=2026.12.19-a';
-import { COVER_SHAPES, shapeOfImg, STAMP_COLORS as RULE_COLORS } from '../core/cover.js?v=2026.12.19-a';
-import { tagColor } from '../core/listtools.js?v=2026.12.19-a';
+} from '../core/render.js?v=2026.12.19-b';
+import { $, setupPage, toast, busy, copyText, downloadFile, getTheme, params } from '../core/ui.js?v=2026.12.19-b';
+import { countInHtml, replaceInHtml, countInText, replaceInText, highlight } from '../core/replace.js?v=2026.12.19-b';
+import { pickColor, colorButtonHtml } from '../core/colorpicker.js?v=2026.12.19-b';
+import { campaignFieldHtml, bindCampaignField } from '../core/campaign.js?v=2026.12.19-b';
+import { COVER_SHAPES, shapeOfImg, STAMP_COLORS as RULE_COLORS } from '../core/cover.js?v=2026.12.19-b';
+import { tagColor } from '../core/listtools.js?v=2026.12.19-b';
 
 setupPage('edit');
 const app = $('#app');
@@ -122,7 +122,7 @@ function layout() {
       <div class="ed-resizer" title="끌어서 왼쪽 메뉴 너비 조절 (두 번 누르면 원래대로)"></div>
       <section class="ed-main">
         <div class="card ed-toolbar">
-          <div class="fr-box" title="대사·주사위 결과·섹션 제목 속 글자를 찾아 바꿔요 (찾기만 할 때는 Ctrl+F)">
+          <div class="fr-box" title="대사·주사위 결과·목차 제목 속 글자를 찾아 바꿔요 (찾기만 할 때는 Ctrl+F)">
             <b class="meta">찾아 바꾸기</b>
             <input type="text" id="fr-find" placeholder="찾을 말">
             <span class="fr-arrow"><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></span>
@@ -388,11 +388,6 @@ function onListClick(e) {
   // 분할: 새 블록을 만들지 않고, 블록에 "여기서부터 새 섹션" 표시를 붙인다
   if (act === 'split' || act === 'sec-edit') sectionDialog(m);
   if (act === 'sec-del') change(() => { delete m.section; }, { all: true });
-  if (ins === 'section') {
-    const next = log.messages[indexOfId(log, bid) + 1];
-    if (!next) return toast('마지막 블록 아래에서는 나눌 수 없어요.', true);
-    sectionDialog(next);
-  }
   if (ins === 'image') imageDialog(null, bid);
   if (ins === 'bgm') bgmDialog(null, bid);
   if (ins === 'message') messageDialog(null, bid);
@@ -442,6 +437,7 @@ function drawSelBar() {
     <button class="btn small" data-s="hide" ${n ? '' : 'disabled'}>숨김</button>
     <button class="btn small" data-s="show" ${n ? '' : 'disabled'}>보이기</button>
     <button class="btn small danger" data-s="del" ${n ? '' : 'disabled'}>삭제</button>
+    <button class="btn small ghost" data-s="all"><i class="fa-solid fa-check-double" aria-hidden="true"></i> 전체 선택</button>
     <button class="btn small ghost" data-s="clear">선택 해제</button>`;
   const sel = () => log.messages.filter((m) => selected.has(m.id));
   bar.querySelector('#s-tab').onchange = (e) => {
@@ -452,6 +448,8 @@ function drawSelBar() {
     const s = e.target.dataset.s;
     if (!s) return;
     if (s === 'clear') { selected.clear(); drawList(); }
+    // 전체 선택: 지금 편집기에 보이는 블록 전부 (탭·찾기 등으로 걸러 둔 상태면 걸러진 블록만)
+    if (s === 'all') { filteredItems().forEach((m) => selected.add(m.id)); drawList(); }
     if (s === 'up') change(() => { for (let i = 1; i < log.messages.length; i++) if (selected.has(log.messages[i].id) && !selected.has(log.messages[i - 1].id)) move(log.messages[i].id, -1); });
     if (s === 'down') change(() => { for (let i = log.messages.length - 2; i >= 0; i--) if (selected.has(log.messages[i].id) && !selected.has(log.messages[i + 1].id)) move(log.messages[i].id, 1); });
     if (s === 'name') {
@@ -594,10 +592,10 @@ function setupRichBar(dlg) {
 // ---------- 분할 · 삽화 · BGM ----------
 // m: 새 섹션의 첫 블록이 될 블록
 function sectionDialog(m) {
-  openForm(m.section ? '섹션 제목 수정' : `분할 — #${m.id} 블록부터 새 섹션`, `
-    <div class="form"><label>섹션 제목 <input type="text" id="s-title" value="${esc(m.section || '')}" placeholder="예: 2일차 밤"></label></div>
-    <p class="hint">새 블록은 만들지 않아요. 이 블록 오른쪽에 섹션 태그가 붙고, 읽기 화면에서는 태그 없이 목차에서 바로 이동할 수 있어요.</p>`, (d) => {
-    const title = d.querySelector('#s-title').value.trim() || '섹션';
+  openForm(m.section ? '목차 제목 수정' : `분할 - #${m.id} 블록부터 새 목차`, `
+    <div class="form"><label>목차 제목 <input type="text" id="s-title" value="${esc(m.section || '')}" placeholder="예: 2일차 밤"></label></div>
+    <p class="hint">새 블록은 만들지 않아요. 이 블록 오른쪽에 목차 태그가 붙고, 읽기 화면에서는 태그 없이 목차에서 바로 이동할 수 있어요.</p>`, (d) => {
+    const title = d.querySelector('#s-title').value.trim() || '목차';
     change(() => { m.section = title; }, { all: true });
   }, { wide: false });
   $('#s-title').focus();

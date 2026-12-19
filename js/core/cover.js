@@ -1,5 +1,5 @@
 // 대표 이미지: 가로형/세로형 판단, 엔딩 도장(END)
-import { LOCK_SRC, MISSING_SRC } from './private-images.js?v=2026.12.19-a';
+import { LOCK_SRC, MISSING_SRC } from './private-images.js?v=2026.12.19-b';
 
 export const COVER_SHAPES = { portrait: '세로형', landscape: '가로형' };
 

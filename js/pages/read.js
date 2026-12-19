@@ -1,15 +1,15 @@
 // 읽기 화면: read.html?id=… (내 보관함) 또는 read.html?share=…#k=… (공유 링크)
-import { CONFIG } from '../../config.js?v=2026.12.19-a';
-import { loadLog, loadSettings } from '../core/store.js?v=2026.12.19-a';
-import { loadShared } from '../core/share.js?v=2026.12.19-a';
-import { tabSetting, effTab, sortTabs } from '../core/model.js?v=2026.12.19-a';
-import { tagColor } from '../core/listtools.js?v=2026.12.19-a';
-import { STAMP_COLORS as RULE_COLORS } from '../core/cover.js?v=2026.12.19-a';
+import { CONFIG } from '../../config.js?v=2026.12.19-b';
+import { loadLog, loadSettings } from '../core/store.js?v=2026.12.19-b';
+import { loadShared } from '../core/share.js?v=2026.12.19-b';
+import { tabSetting, effTab, sortTabs } from '../core/model.js?v=2026.12.19-b';
+import { tagColor } from '../core/listtools.js?v=2026.12.19-b';
+import { STAMP_COLORS as RULE_COLORS } from '../core/cover.js?v=2026.12.19-b';
 import {
   renderBlock, renderList, decorate, applyDesign, setLogFont, visibleBlocks, setupBgmPlayer, statusBadge, infoHtml, imgSrcAttrs, esc,
-} from '../core/render.js?v=2026.12.19-a';
-import { resolvePrivateImages } from '../core/private-images.js?v=2026.12.19-a';
-import { $, setupPage, getTheme, params } from '../core/ui.js?v=2026.12.19-a';
+} from '../core/render.js?v=2026.12.19-b';
+import { resolvePrivateImages } from '../core/private-images.js?v=2026.12.19-b';
+import { $, setupPage, getTheme, params } from '../core/ui.js?v=2026.12.19-b';
 
 const shareId = params.get('share');
 const id = params.get('id');
@@ -99,7 +99,7 @@ function layout() {
     ${sections.length ? `<nav class="toc" aria-label="목차">
       <button type="button" class="btn toc-btn" title="목차" aria-expanded="false"><i class="fa-solid fa-bars" aria-hidden="true"></i> 목차</button>
       <ol class="toc-list">${sections.map((s, i) => `<li><a href="#sec-${s.id}" data-sec="${s.id}" title="${esc(s.section)}">
-        <span class="toc-no">${i + 1}</span><span class="toc-title">${esc(s.section)}</span></a></li>`).join('')}</ol></nav>` : ''}
+        <span class="toc-no">${i + 1}.</span><span class="toc-title">${esc(s.section || '제목 없음')}</span></a></li>`).join('')}</ol></nav>` : ''}
     <button id="to-top" class="btn to-top" title="맨 위로"><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button>`;
   resolvePrivateImages(app.querySelector('.reader-head'));
   if (app.querySelector('.reader-cover-top')) resolvePrivateImages(app.querySelector('.reader-cover-top'));
@@ -126,7 +126,7 @@ function layout() {
   window.addEventListener('themechange', draw);
   setupBgmPlayer(app);
 
-  // 목차: PC는 오른쪽 가운데 리모컨, 모바일은 오른쪽 위 버튼
+  // 목차: 로그 오른쪽에 자리가 있으면 로그 바로 옆에 붙이고, 좁으면 오른쪽 위 버튼
   const toc = app.querySelector('.toc');
   if (toc) {
     const btn = toc.querySelector('.toc-btn');
@@ -155,11 +155,29 @@ function layout() {
       }
       toc.querySelectorAll('[data-sec]').forEach((a) => a.classList.toggle('on', Number(a.dataset.sec) === on));
     };
-    // 모바일: 목차 버튼은 머리글(사이트 이름·메뉴) 바로 아래 오른쪽에
+    const card = app.querySelector('.log-card');
+    const GAP = 16;        // 로그와 목차 사이 간격
+    const MIN_W = 150;     // 이보다 자리가 좁으면 버튼으로
     const place = () => {
-      if (window.innerWidth >= 900) { toc.style.top = ''; return; }
-      const hb = document.querySelector('.site-header')?.getBoundingClientRect().bottom || 0;
-      toc.style.top = `${Math.max(10, hb + 10)}px`;
+      const hb = Math.max(0, document.querySelector('.site-header')?.getBoundingClientRect().bottom || 0);
+      const r = card.getBoundingClientRect();
+      const room = window.innerWidth - r.right - GAP - 14;
+      const side = room >= MIN_W;
+      toc.classList.toggle('side', side);
+      if (side) {
+        // 로그 바로 오른쪽. 로그 윗부분과 나란히 시작하고, 스크롤하면 화면 위쪽에 붙어 따라와요
+        const top = Math.max(hb + 16, r.top);
+        toc.style.left = `${Math.round(r.right + GAP)}px`;
+        toc.style.right = 'auto';
+        toc.style.top = `${Math.round(top)}px`;
+        toc.style.maxWidth = `${Math.round(Math.min(260, room))}px`;
+        toc.querySelector('.toc-list').style.maxHeight = `${Math.round(window.innerHeight - top - 16)}px`;
+        setOpen(false);
+      } else {
+        toc.style.left = ''; toc.style.right = ''; toc.style.maxWidth = '';
+        toc.querySelector('.toc-list').style.maxHeight = '';
+        toc.style.top = `${Math.max(10, hb + 10)}px`;
+      }
     };
     window.addEventListener('scroll', () => requestAnimationFrame(() => { spy(); place(); }), { passive: true });
     window.addEventListener('resize', place);

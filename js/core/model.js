@@ -104,7 +104,7 @@ export function normalizeLog(log) {
     const out = [];
     let pending = null;
     for (const m of log.messages) {
-      if (m.kind === 'section') { pending = m.title || '섹션'; continue; }
+      if (m.kind === 'section') { pending = m.title || '목차'; continue; }
       if (pending !== null) { if (!m.section) m.section = pending; pending = null; }
       out.push(m);
     }

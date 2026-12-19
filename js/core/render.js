@@ -1,8 +1,8 @@
 // 로그를 화면에 그린다 (읽기 화면 · 편집 화면 · 미리보기 공용)
-import { esc } from '../parsers/common.js?v=2026.12.19-a';
-import { PRIVATE_PREFIX, EMBED_PREFIX } from './images.js?v=2026.12.19-a';
-import { LOCK_SRC, MISSING_SRC, resolvePrivateImages } from './private-images.js?v=2026.12.19-a';
-import { tabSetting, TAB_TYPES, speakerVisible, FONTS, STATUSES, msgTabType, tabKey, effTab } from './model.js?v=2026.12.19-a';
+import { esc } from '../parsers/common.js?v=2026.12.19-b';
+import { PRIVATE_PREFIX, EMBED_PREFIX } from './images.js?v=2026.12.19-b';
+import { LOCK_SRC, MISSING_SRC, resolvePrivateImages } from './private-images.js?v=2026.12.19-b';
+import { tabSetting, TAB_TYPES, speakerVisible, FONTS, STATUSES, msgTabType, tabKey, effTab } from './model.js?v=2026.12.19-b';
 
 export { esc };
 
@@ -245,7 +245,7 @@ function messageHtml(log, d, { theme, embedded }) {
 
 function blockHtml(log, d, opts) {
   const { m } = d;
-  if (m.kind === 'section') return `<div class="blk-section" id="sec-${m.id}"><span>${esc(m.title || '섹션')}</span></div>`;
+  if (m.kind === 'section') return `<div class="blk-section" id="sec-${m.id}"><span>${esc(m.title || '목차')}</span></div>`;
   if (m.kind === 'image') {
     const w = m.width ? `width:${Number(m.width)}${m.unit === 'px' ? 'px' : '%'}` : 'width:100%';
     return `<figure class="blk-image"><img ${imgSrcAttrs(m.src, opts.embedded)} alt="" loading="lazy" style="${w}"></figure>`;
@@ -262,23 +262,24 @@ export function renderBlock(log, d, opts = {}) {
   let tools = '';
   if (edit) {
     const hideBtn = m.kind === 'message' ? `<button data-act="hide" title="${m.hidden ? '다시 보이기' : '숨기기'}">${m.hidden ? '<i class="fa-solid fa-eye" aria-hidden="true"></i>' : '<i class="fa-solid fa-eye-slash" aria-hidden="true"></i>'}</button>` : '';
-    tools = `<div class="blk-tools">
+    const I = (n) => `<i class="fa-solid fa-${n}" aria-hidden="true"></i>`;
+    // 블록에 마우스를 올리면 아래 가운데에 도구 막대 하나 (블록 도구 + 아래에 넣기)
+    tools = `<div class="blk-bar">
         <span class="blk-no">#${m.id}</span>
-        ${m.section ? '' : '<button data-act="split" title="이 블록부터 새 섹션 (목차에 추가)"><i class="fa-solid fa-bookmark" aria-hidden="true"></i></button>'}
-        <button data-act="up" title="위로"><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button><button data-act="down" title="아래로"><i class="fa-solid fa-arrow-down" aria-hidden="true"></i></button>
-        ${hideBtn}<button data-act="edit" title="편집"><i class="fa-solid fa-pen" aria-hidden="true"></i></button><button data-act="del" title="삭제"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>
-      </div>`;
-    tools += `<div class="blk-insert">
-        <button data-ins="section">분할</button><button data-ins="image">삽화</button>
-        <button data-ins="bgm">BGM</button><button data-ins="message">대사 추가</button>
+        ${m.section ? '' : `<button data-act="split" title="이 블록부터 새 목차">${I('bookmark')}</button>`}
+        <button data-act="up" title="위로">${I('arrow-up')}</button><button data-act="down" title="아래로">${I('arrow-down')}</button>
+        ${m.kind === 'message' ? `<button data-act="hide" title="${m.hidden ? '다시 보이기' : '숨기기'}">${I(m.hidden ? 'eye' : 'eye-slash')}</button>` : ''}
+        <button data-act="edit" title="편집">${I('pen')}</button><button data-act="del" title="삭제">${I('trash-can')}</button>
+        <span class="blk-bar-sep" aria-hidden="true"></span>
+        <button data-ins="image" title="아래에 삽화 넣기">${I('image')}</button><button data-ins="bgm" title="아래에 BGM 넣기">${I('music')}</button><button data-ins="message" title="아래에 대사 추가">${I('comment-medical')}</button>
       </div>`;
   }
   const check = sel ? `<input type="checkbox" class="blk-check"${sel.has(m.id) ? ' checked' : ''}>` : '';
   const cls = ['blk', `kind-${m.kind}`, d.cont && 'cont', d.joinPrev && 'join-prev', d.tabBreak && 'tab-break', sel?.has(m.id) && 'selected'].filter(Boolean).join(' ');
   // 섹션의 첫 블록: 편집기에서만 오른쪽에 태그 (읽기 화면에서는 보이지 않고 목차로만 쓰여요)
-  const secTag = edit && m.section ? `<div class="sec-tag" title="여기서부터 새 섹션">
+  const secTag = edit && m.section ? `<div class="sec-tag" title="여기서부터 새 목차">
       <span class="sec-no"><i class="fa-solid fa-bookmark" aria-hidden="true"></i>${opts.sectionNo?.get(m.id) || ''}</span><span class="sec-title">${esc(m.section)}</span>
-      <button data-act="sec-edit" title="섹션 제목 바꾸기"><i class="fa-solid fa-pen" aria-hidden="true"></i></button><button data-act="sec-del" title="분할 없애기"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>` : '';
+      <button data-act="sec-edit" title="목차 제목 바꾸기"><i class="fa-solid fa-pen" aria-hidden="true"></i></button><button data-act="sec-del" title="분할 없애기"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>` : '';
   return `<div class="${cls}${m.section ? ' sec-start' : ''}" data-id="${m.id}"${m.section ? ` id="sec-${m.id}"` : ''}>${check}${secTag}${blockHtml(log, d, opts)}${tools}</div>`;
 }
 

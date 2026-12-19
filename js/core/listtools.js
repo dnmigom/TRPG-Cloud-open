@@ -2,7 +2,7 @@
 //
 // 필터 버튼을 누르면 필터 줄이 열리고, "+ 필터"로 속성(룰·상태…)을 더한다.
 // 속성 칩을 누르면 체크박스 목록이 뜨고, 고른 값과 같은(또는 다른) 것만 남긴다.
-import { esc } from '../parsers/common.js?v=2026.12.19-a';
+import { esc } from '../parsers/common.js?v=2026.12.19-b';
 
 const TAG_COLORS = 9;
 const COLOR_NAMES = ['회색', '갈색', '주황', '노랑', '초록', '파랑', '보라', '분홍', '빨강'];
@@ -46,6 +46,7 @@ function popover(anchor, html, cls = '') {
 //   layout: { min: 1, max: 8, label }, extra: 도구줄 왼쪽에 넣을 html, onChange(),
 //   meta: { [field]: { order: [값], colors: { 값: 0..8 } } }  ← 필터 안에서 고친 옵션 순서·색 (보관함에 저장)
 //   onMetaChange(meta): 순서·색을 고쳤을 때
+//   field.rename?: async (옛 값, 새 값) → 그 값을 쓰는 모든 데이터를 고친다 (있으면 옵션 편집에서 이름 바꾸기 가능)
 // }
 export function createListTools(root, cfg) {
   const KEY = `trpg-log:tools:${cfg.key}`;
@@ -142,7 +143,7 @@ export function createListTools(root, cfg) {
     });
   }
 
-  function openChip(i) {
+  function openChip(i, startEditing = false) {
     const fl = st.filters[i];
     const f = field(fl.key);
     const anchor = row.querySelector(`.lt-chip[data-i="${i}"]`);
@@ -163,10 +164,10 @@ export function createListTools(root, cfg) {
           <input type="checkbox" value="${esc(v)}"${fl.values.includes(v) ? ' checked' : ''}>
           ${tagHtml(nameOf(f, v), colorOf(f, v))}<span class="lt-n">${n}</span>
           ${v === '' ? '' : `<span class="lt-edit-btns">
-            <button type="button" data-mv="-1" title="위로"><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button><button type="button" data-mv="1" title="아래로"><i class="fa-solid fa-arrow-down" aria-hidden="true"></i></button>
+            ${f.rename ? '<button type="button" data-ren title="이름 바꾸기"><i class="fa-solid fa-pen" aria-hidden="true"></i></button>' : ''}
             <button type="button" class="lt-dot t${colorOf(f, v)}" data-pal title="색 바꾸기"></button></span>`}
         </label>`).join('') : '<p class="hint">고를 값이 없어요.</p>'}</div>
-      <p class="hint lt-edit-hint"><i class="fa-solid fa-grip-vertical" aria-hidden="true"></i>를 끌거나 <i class="fa-solid fa-arrow-up" aria-hidden="true"></i><i class="fa-solid fa-arrow-down" aria-hidden="true"></i>로 순서를, <i class="fa-solid fa-circle" aria-hidden="true"></i> 를 눌러 색을 바꿔요. 바꾼 순서·색은 필터와 카드(엔딩 도장 등)에 쓰이고 보관함에 저장돼요.</p>
+      <p class="hint lt-edit-hint"><i class="fa-solid fa-grip-vertical" aria-hidden="true"></i>를 끌어서 순서를, <i class="fa-solid fa-circle" aria-hidden="true"></i> 를 눌러 색을 바꿔요.${f.rename ? ' <i class="fa-solid fa-pen" aria-hidden="true"></i>을 누르면 이름을 바꿀 수 있고, 그 이름을 쓰는 모든 로그에 반영돼요.' : ''} 바꾼 순서·색은 필터와 카드(엔딩 도장 등)에 쓰이고 보관함에 저장돼요.</p>
       <div class="lt-pop-foot"><button type="button" class="btn small ghost" data-a="all">모두 선택</button><button type="button" class="btn small ghost" data-a="none">모두 해제</button></div>`, 'lt-chip-pop');
     const pq = pop.querySelector('.lt-pop-q');
     pq.focus();
@@ -188,6 +189,54 @@ export function createListTools(root, cfg) {
       optsBox.querySelectorAll('.lt-opt').forEach((l) => { if (l.dataset.v !== '') l.draggable = on; });
     };
     pop.querySelector('.lt-edit').addEventListener('click', () => setEditing(!pop.classList.contains('editing')));
+    if (startEditing) setEditing(true);
+    // ----- 옵션 이름 바꾸기: 그 값을 쓰는 모든 데이터에 반영 -----
+    const startRename = (row) => {
+      if (row.querySelector('.lt-ren-in')) return;
+      const old = row.dataset.v;
+      const tag = row.querySelector('.lt-tag');
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.className = 'lt-ren-in';
+      input.value = old;
+      tag.replaceWith(input);
+      row.draggable = false;
+      input.focus();
+      input.select();
+      let done = false;
+      const restore = () => { input.replaceWith(tag); row.draggable = pop.classList.contains('editing'); };
+      const commit = async () => {
+        if (done) return;
+        done = true;
+        const nv = input.value.trim();
+        if (!nv || nv === old) { restore(); return; }
+        const exists = items.some((it) => valuesOf(f, it).includes(nv));
+        if (exists && !confirm(`'${nv}'은(는) 이미 있어요. '${old}'을(를) '${nv}'(으)로 합칠까요?`)) { restore(); return; }
+        input.disabled = true;
+        try {
+          await f.rename(old, nv);
+        } catch (err) {
+          restore();
+          return;
+        }
+        // 순서·색 기억도 새 이름으로 옮기기
+        const m = metaOf(f.key);
+        m.order = [...new Set((m.order || []).map((x) => (x === old ? nv : x)))];
+        if (Number.isInteger(m.colors[old]) && !Number.isInteger(m.colors[nv])) m.colors[nv] = m.colors[old];
+        delete m.colors[old];
+        for (const x of st.filters) if (x.key === f.key) x.values = [...new Set(x.values.map((y) => (y === old ? nv : y)))];
+        metaChanged();
+        close();
+        changed();
+        openChip(st.filters.indexOf(fl), true);
+      };
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); commit(); }
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done = true; restore(); }
+      });
+      input.addEventListener('blur', () => commit());
+      input.addEventListener('click', (e) => e.preventDefault());
+    };
     let dragEl = null;
     optsBox.addEventListener('dragstart', (e) => { dragEl = e.target.closest('.lt-opt'); dragEl?.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; });
     optsBox.addEventListener('dragover', (e) => {
@@ -203,16 +252,8 @@ export function createListTools(root, cfg) {
       const a = e.target.closest('[data-a]')?.dataset.a;
       if (a) { pop.querySelectorAll('.lt-opt:not([hidden]) input').forEach((x) => { x.checked = a === 'all'; }); sync(); }
       if (e.target.closest('.lt-del')) { close(); st.filters.splice(i, 1); changed(); }
-      const mv = e.target.closest('[data-mv]');
-      if (mv) {
-        e.preventDefault();
-        const row = mv.closest('.lt-opt');
-        const sib = Number(mv.dataset.mv) < 0 ? row.previousElementSibling : row.nextElementSibling;
-        if (sib && sib.dataset.v !== '') {
-          if (Number(mv.dataset.mv) < 0) sib.before(row); else sib.after(row);
-          saveOrder();
-        }
-      }
+      const ren = e.target.closest('[data-ren]');
+      if (ren) { e.preventDefault(); startRename(ren.closest('.lt-opt')); }
       const pal = e.target.closest('[data-pal]');
       if (pal) {
         e.preventDefault();

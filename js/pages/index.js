@@ -1,15 +1,16 @@
 // 목록 화면: 카드 (포스터형 / 티켓형)
-import { CONFIG } from '../../config.js?v=2026.12.19-a';
-import { getToken } from '../core/github.js?v=2026.12.19-a';
-import { loadIndex } from '../core/store.js?v=2026.12.19-a';
-import { STATUSES } from '../core/model.js?v=2026.12.19-a';
-import { esc, statusBadge, dateRange, imgSrcAttrs } from '../core/render.js?v=2026.12.19-a';
-import { resolvePrivateImages } from '../core/private-images.js?v=2026.12.19-a';
-import { $, setupPage, openSheet, params, toast } from '../core/ui.js?v=2026.12.19-a';
-import { createListTools } from '../core/listtools.js?v=2026.12.19-a';
-import { STAMP_COLORS as RULE_COLORS } from '../core/cover.js?v=2026.12.19-a';
-import { loadSettings, saveSettings } from '../core/store.js?v=2026.12.19-a';
-import { mountUpload } from './upload-view.js?v=2026.12.19-a';
+import { CONFIG } from '../../config.js?v=2026.12.19-b';
+import { getToken } from '../core/github.js?v=2026.12.19-b';
+import { loadIndex, loadLog, saveLogs } from '../core/store.js?v=2026.12.19-b';
+import { publishShare } from '../core/share.js?v=2026.12.19-b';
+import { STATUSES } from '../core/model.js?v=2026.12.19-b';
+import { esc, statusBadge, dateRange, imgSrcAttrs } from '../core/render.js?v=2026.12.19-b';
+import { resolvePrivateImages } from '../core/private-images.js?v=2026.12.19-b';
+import { $, setupPage, openSheet, params, toast } from '../core/ui.js?v=2026.12.19-b';
+import { createListTools } from '../core/listtools.js?v=2026.12.19-b';
+import { STAMP_COLORS as RULE_COLORS } from '../core/cover.js?v=2026.12.19-b';
+import { loadSettings, saveSettings } from '../core/store.js?v=2026.12.19-b';
+import { mountUpload } from './upload-view.js?v=2026.12.19-b';
 
 setupPage('list');
 document.title = CONFIG.SITE_TITLE;
@@ -50,6 +51,20 @@ function openUpload() {
 
 const STATUS_COLOR = { planned: 5, ongoing: 4, ended: 6, replay: 2, dropped: 0 };
 const splitNames = (s) => (s || '').split(/[,、·/]/).map((x) => x.trim()).filter(Boolean);
+// 'A, B · C'에서 이름 하나만 바꾸기 (구분 기호·띄어쓰기는 그대로, 같은 이름이 둘이 되면 하나로)
+function replaceName(s, from, to) {
+  const parts = String(s || '').split(/(\s*[,、·/]\s*)/);
+  const seen = new Set();
+  const out = [];
+  for (let i = 0; i < parts.length; i += 2) {
+    const n = parts[i].trim() === from ? to : parts[i].trim();
+    if (!n || seen.has(n)) continue;
+    seen.add(n);
+    if (out.length) out.push(parts[i - 1] ?? ', ');
+    out.push(n);
+  }
+  return out.join('');
+}
 const byEnd = (dir) => (x, y) => {
   // 엔딩 날짜가 없는 로그는 맨 뒤에 (그중에서는 시작 날짜 순)
   if (!x.endDate !== !y.endDate) return x.endDate ? -1 : 1;
@@ -138,6 +153,26 @@ async function load() {
       } catch (err) { toast(`필터 순서·색을 저장하지 못했어요: ${err.message}`, true); }
     }, 1200);
   };
+  // 필터의 옵션 이름 바꾸기: 그 값을 쓰는 모든 로그(목록·로그 파일·공유본)에 반영
+  async function renameEverywhere(label, match, apply, from, to) {
+    const hits = (await loadIndex()).filter((e) => match(e, from));
+    if (!hits.length) return;
+    toast(`${label} '${from}' → '${to}' 바꾸는 중… (로그 ${hits.length}개)`);
+    try {
+      const logs = [];
+      for (const e of hits) { const log = await loadLog(e.id); apply(log, from, to); logs.push(log); }
+      for (const log of logs) if (log.share) await publishShare(log);
+      await saveLogs(logs, `${label} 이름 바꾸기: ${from} → ${to}`);
+      list = await loadIndex();
+      tools.setItems(list);
+      toast(`로그 ${hits.length}개의 ${label} '${from}'을(를) '${to}'(으)로 바꿨어요.`);
+    } catch (err) {
+      toast(`이름을 바꾸지 못했어요: ${err.message}`, true);
+      throw err;
+    }
+  }
+  const renameRule = (from, to) => renameEverywhere('룰', (e, v) => e.campaign === v, (log) => { log.campaign = to; }, from, to);
+  const renamePerson = (key, label) => (from, to) => renameEverywhere(label, (e, v) => splitNames(e[key]).includes(v), (log) => { log[key] = replaceName(log[key], from, to); }, from, to);
   const tools = createListTools($('#tools'), {
     key: 'list',
     meta: settings.filterMeta?.list || {},
@@ -146,10 +181,10 @@ async function load() {
     extra: `<div class="seg-btns" id="view"><button data-v="poster"><i class="fa-solid fa-image" aria-hidden="true"></i> 포스터형</button><button data-v="ticket"><i class="fa-solid fa-ticket" aria-hidden="true"></i> 티켓형</button></div>`,
     search: (e) => [e.title, e.subtitle, e.campaign, e.gm, e.pl].join(' '),
     fields: [
-      { key: 'campaign', label: '룰', icon: '<i class="fa-solid fa-folder" aria-hidden="true"></i>', values: (e) => [e.campaign] },
+      { key: 'campaign', label: '룰', icon: '<i class="fa-solid fa-folder" aria-hidden="true"></i>', values: (e) => [e.campaign], rename: renameRule },
       { key: 'status', label: '상태', icon: '<i class="fa-solid fa-circle-half-stroke" aria-hidden="true"></i>', values: (e) => [e.status], name: (v) => STATUSES[v] || v, color: (v) => STATUS_COLOR[v] ?? 0, order: Object.keys(STATUSES) },
-      { key: 'gm', label: 'GM', icon: '<i class="fa-solid fa-dice" aria-hidden="true"></i>', values: (e) => splitNames(e.gm) },
-      { key: 'pl', label: 'PL', icon: '<i class="fa-solid fa-users" aria-hidden="true"></i>', values: (e) => splitNames(e.pl) },
+      { key: 'gm', label: 'GM', icon: '<i class="fa-solid fa-dice" aria-hidden="true"></i>', values: (e) => splitNames(e.gm), rename: renamePerson('gm', 'GM') },
+      { key: 'pl', label: 'PL', icon: '<i class="fa-solid fa-users" aria-hidden="true"></i>', values: (e) => splitNames(e.pl), rename: renamePerson('pl', 'PL') },
       { key: 'year', label: '연도', icon: '<i class="fa-solid fa-calendar" aria-hidden="true"></i>', values: (e) => [(e.endDate || e.startDate || '').slice(0, 4)], name: (v) => `${v}년` },
       { key: 'source', label: '출처', icon: '<i class="fa-solid fa-box-archive" aria-hidden="true"></i>', values: (e) => [e.sourceLabel] },
       { key: 'shared', label: '공유', icon: '<i class="fa-solid fa-link" aria-hidden="true"></i>', values: (e) => [e.shared ? 'y' : 'n'], name: (v) => (v === 'y' ? '공유 중' : '공유 안 함'), color: (v) => (v === 'y' ? 5 : 0), order: ['y', 'n'] },

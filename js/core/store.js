@@ -3,8 +3,8 @@
 //   logs/<id>/original.*     원본 파일 (절대 수정하지 않음)
 //   logs/<id>/log.json       정리본 (편집·되돌리기 대상)
 //   images/                  비공개 이미지
-import { REPO, readJSON, readBytes, commitFiles } from './github.js?v=2026.12.19-a';
-import { normalizeLog, INFO_FIELDS } from './model.js?v=2026.12.19-a';
+import { REPO, readJSON, readBytes, commitFiles } from './github.js?v=2026.12.19-b';
+import { normalizeLog, INFO_FIELDS } from './model.js?v=2026.12.19-b';
 
 const INDEX = 'index.json';
 export const logPath = (id) => `logs/${id}/log.json`;
@@ -45,6 +45,19 @@ export async function saveLog(log, message, extraFiles = []) {
     { path: logPath(log.id), content: JSON.stringify(log) },
     { path: INDEX, content: JSON.stringify(index, null, 2) },
   ], `${message}: ${log.title}`);
+}
+
+// 여러 로그를 한 번에 저장 (+ 목록 갱신). 필터에서 룰·GM·PL 이름을 바꿀 때처럼 여러 로그를 같이 고칠 때
+export async function saveLogs(logs, message) {
+  if (!logs.length) return;
+  const ids = new Set(logs.map((l) => l.id));
+  const index = (await loadIndex()).filter((e) => !ids.has(e.id));
+  index.push(...logs.map(entryOf));
+  index.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+  await commitFiles(REPO.data, [
+    ...logs.map((l) => ({ path: logPath(l.id), content: JSON.stringify(l) })),
+    { path: INDEX, content: JSON.stringify(index, null, 2) },
+  ], message);
 }
 
 export async function deleteLog(log) {
