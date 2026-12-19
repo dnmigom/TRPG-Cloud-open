@@ -1,9 +1,9 @@
 // 올린 파일이 어떤 로그인지 판별해서 공통 형식으로 바꾼다.
 // 새 형식을 지원하려면 파서 파일을 만들고 parseLogFile 안에 한 줄 추가하면 된다.
-import { isCcfoliaHtml, parseCcfoliaHtml } from './ccfolia-html.js?v=2026.12.18-d';
-import { isCcfoliaJson, parseCcfoliaJson } from './ccfolia-json.js?v=2026.12.18-d';
-import { isRoll20, parseRoll20 } from './roll20.js?v=2026.12.18-d';
-import { normalizeLog } from '../core/model.js?v=2026.12.18-d';
+import { isCcfoliaHtml, parseCcfoliaHtml } from './ccfolia-html.js?v=2026.12.18-f';
+import { isCcfoliaJson, parseCcfoliaJson } from './ccfolia-json.js?v=2026.12.18-f';
+import { isRoll20, parseRoll20 } from './roll20.js?v=2026.12.18-f';
+import { normalizeLog } from '../core/model.js?v=2026.12.18-f';
 
 export const SOURCES = {
   'ccfolia-json': { label: '코코포리아 · JSON', ext: 'json' },

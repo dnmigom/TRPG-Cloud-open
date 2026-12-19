@@ -1,5 +1,5 @@
 // GitHub API 연결 담당 (저장소 3개)
-import { CONFIG } from '../../config.js?v=2026.12.18-d';
+import { CONFIG } from '../../config.js?v=2026.12.18-f';
 
 const API = 'https://api.github.com';
 const TOKEN_KEY = 'trpg-log:token';
@@ -177,7 +177,7 @@ export async function checkRepos() {
       const notes = [];
       let ok = true;
       if (!r.permissions?.push) { ok = false; notes.push('쓰기 권한 없음 (토큰의 Contents 권한 확인)'); }
-      if (c.wantPrivate && !r.private) { ok = false; notes.push('⚠ 공개 저장소예요! 반드시 비공개로 바꿔 주세요.'); }
+      if (c.wantPrivate && !r.private) { ok = false; notes.push('공개 저장소예요! 반드시 비공개로 바꿔 주세요.'); }
       if (!c.wantPrivate && r.private) { ok = false; notes.push('비공개로 되어 있어요. 공개로 바꿔야 해요.'); }
       out.push({ ...c, ok, note: ok ? '정상' : notes.join(' · ') });
     } catch (e) {

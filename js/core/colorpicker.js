@@ -1,6 +1,6 @@
 // 색 고르기 창: 지금 색 크게 보기 + 사용 중인 색상 + 기본 색상 + 직접 고르기
 // pickColor(버튼, 지금 색, 사용 중인 색 목록) → 고른 색('#rrggbb') 또는 취소면 null
-import { esc } from '../parsers/common.js?v=2026.12.18-d';
+import { esc } from '../parsers/common.js?v=2026.12.18-f';
 
 export const BASIC_COLORS = [
   '#212121', '#f44336', '#e91e63', '#9c27b0', '#673ab7', '#3f51b5', '#2196f3', '#03a9f4',
@@ -36,7 +36,7 @@ export function pickColor(anchor, current, used = []) {
     pop.innerHTML = `
       <div class="cp-now"><span class="cp-big" style="background:${value}"></span>
         <input type="text" class="cp-hex" value="${esc(value.toUpperCase())}" maxlength="7">
-        <label class="btn small cp-custom" title="직접 고르기">🎨 직접<input type="color" value="${value}"></label></div>
+        <label class="btn small cp-custom" title="직접 고르기"><i class="fa-solid fa-palette" aria-hidden="true"></i> 직접<input type="color" value="${value}"></label></div>
       ${usedList.length ? `<div class="cp-label">사용 중인 색상</div><div class="cp-grid">${usedList.map(sw).join('')}</div>` : ''}
       <div class="cp-label">기본 색상</div><div class="cp-grid">${BASIC_COLORS.map(sw).join('')}</div>
       <div class="cp-foot"><button type="button" class="btn small ghost" data-cp="cancel">취소</button><button type="button" class="btn small primary" data-cp="ok">확인</button></div>`;

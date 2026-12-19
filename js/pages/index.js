@@ -1,15 +1,15 @@
 // 목록 화면: 카드 (포스터형 / 티켓형)
-import { CONFIG } from '../../config.js?v=2026.12.18-d';
-import { getToken } from '../core/github.js?v=2026.12.18-d';
-import { loadIndex } from '../core/store.js?v=2026.12.18-d';
-import { STATUSES } from '../core/model.js?v=2026.12.18-d';
-import { esc, statusBadge, dateRange, imgSrcAttrs } from '../core/render.js?v=2026.12.18-d';
-import { resolvePrivateImages } from '../core/private-images.js?v=2026.12.18-d';
-import { $, setupPage, openSheet, params, toast } from '../core/ui.js?v=2026.12.18-d';
-import { createListTools } from '../core/listtools.js?v=2026.12.18-d';
-import { STAMP_COLORS as RULE_COLORS } from '../core/cover.js?v=2026.12.18-d';
-import { loadSettings, saveSettings } from '../core/store.js?v=2026.12.18-d';
-import { mountUpload } from './upload-view.js?v=2026.12.18-d';
+import { CONFIG } from '../../config.js?v=2026.12.18-f';
+import { getToken } from '../core/github.js?v=2026.12.18-f';
+import { loadIndex } from '../core/store.js?v=2026.12.18-f';
+import { STATUSES } from '../core/model.js?v=2026.12.18-f';
+import { esc, statusBadge, dateRange, imgSrcAttrs } from '../core/render.js?v=2026.12.18-f';
+import { resolvePrivateImages } from '../core/private-images.js?v=2026.12.18-f';
+import { $, setupPage, openSheet, params, toast } from '../core/ui.js?v=2026.12.18-f';
+import { createListTools } from '../core/listtools.js?v=2026.12.18-f';
+import { STAMP_COLORS as RULE_COLORS } from '../core/cover.js?v=2026.12.18-f';
+import { loadSettings, saveSettings } from '../core/store.js?v=2026.12.18-f';
+import { mountUpload } from './upload-view.js?v=2026.12.18-f';
 
 setupPage('list');
 document.title = CONFIG.SITE_TITLE;
@@ -23,7 +23,7 @@ if (!getToken()) {
   app.innerHTML = `
     <section class="card">
       <h2>보관함에 연결해 주세요</h2>
-      <p>오른쪽 위 <b>⚙ 연결하기</b>에 GitHub 토큰을 넣으면 보관한 로그가 보여요.</p>
+      <p>오른쪽 위 <b><i class="fa-solid fa-gear" aria-hidden="true"></i> 연결하기</b>에 GitHub 토큰을 넣으면 보관한 로그가 보여요.</p>
       <p class="hint">공유받은 로그라면 받은 링크로 바로 열 수 있어요.</p>
     </section>`;
 } else {
@@ -31,7 +31,7 @@ if (!getToken()) {
     <section class="card list-head">
       <div class="row between">
         <h2>보관한 로그 <small class="meta" id="count"></small></h2>
-        <button class="btn primary" id="btn-upload">+ 로그 올리기</button>
+        <button class="btn primary" id="btn-upload"><i class="fa-solid fa-plus" aria-hidden="true"></i> 로그 올리기</button>
       </div>
       <div id="tools"></div>
     </section>
@@ -109,7 +109,7 @@ ${e.gm ? `<dt>GM</dt><dd>${esc(e.gm)}</dd>` : ''}
           ${e.pl ? `<dt>PL</dt><dd>${esc(e.pl)}</dd>` : ''}
         </dl>
         <div class="ticket-foot">
-          <span class="ticket-dates">${dr ? `📅 ${esc(dr)}` : '<span class="meta">날짜 없음</span>'}</span>
+          <span class="ticket-dates">${dr ? `<i class="fa-solid fa-calendar" aria-hidden="true"></i> ${esc(dr)}` : '<span class="meta">날짜 없음</span>'}</span>
           <a class="btn small" href="edit.html?id=${encodeURIComponent(e.id)}">편집</a>
         </div>
       </div>
@@ -143,16 +143,16 @@ async function load() {
     meta: settings.filterMeta?.list || {},
     onMetaChange: saveMeta,
     searchPlaceholder: '제목·GM·PL 검색',
-    extra: `<div class="seg-btns" id="view"><button data-v="poster">🖼 포스터형</button><button data-v="ticket">🎫 티켓형</button></div>`,
+    extra: `<div class="seg-btns" id="view"><button data-v="poster"><i class="fa-solid fa-image" aria-hidden="true"></i> 포스터형</button><button data-v="ticket"><i class="fa-solid fa-ticket" aria-hidden="true"></i> 티켓형</button></div>`,
     search: (e) => [e.title, e.subtitle, e.campaign, e.gm, e.pl].join(' '),
     fields: [
-      { key: 'campaign', label: '룰', icon: '📁', values: (e) => [e.campaign] },
-      { key: 'status', label: '상태', icon: '◌', values: (e) => [e.status], name: (v) => STATUSES[v] || v, color: (v) => STATUS_COLOR[v] ?? 0, order: Object.keys(STATUSES) },
-      { key: 'gm', label: 'GM', icon: '🎲', values: (e) => splitNames(e.gm) },
-      { key: 'pl', label: 'PL', icon: '👥', values: (e) => splitNames(e.pl) },
-      { key: 'year', label: '연도', icon: '📅', values: (e) => [(e.endDate || e.startDate || '').slice(0, 4)], name: (v) => `${v}년` },
-      { key: 'source', label: '출처', icon: '🗂', values: (e) => [e.sourceLabel] },
-      { key: 'shared', label: '공유', icon: '🔗', values: (e) => [e.shared ? 'y' : 'n'], name: (v) => (v === 'y' ? '공유 중' : '공유 안 함'), color: (v) => (v === 'y' ? 5 : 0), order: ['y', 'n'] },
+      { key: 'campaign', label: '룰', icon: '<i class="fa-solid fa-folder" aria-hidden="true"></i>', values: (e) => [e.campaign] },
+      { key: 'status', label: '상태', icon: '<i class="fa-solid fa-circle-half-stroke" aria-hidden="true"></i>', values: (e) => [e.status], name: (v) => STATUSES[v] || v, color: (v) => STATUS_COLOR[v] ?? 0, order: Object.keys(STATUSES) },
+      { key: 'gm', label: 'GM', icon: '<i class="fa-solid fa-dice" aria-hidden="true"></i>', values: (e) => splitNames(e.gm) },
+      { key: 'pl', label: 'PL', icon: '<i class="fa-solid fa-users" aria-hidden="true"></i>', values: (e) => splitNames(e.pl) },
+      { key: 'year', label: '연도', icon: '<i class="fa-solid fa-calendar" aria-hidden="true"></i>', values: (e) => [(e.endDate || e.startDate || '').slice(0, 4)], name: (v) => `${v}년` },
+      { key: 'source', label: '출처', icon: '<i class="fa-solid fa-box-archive" aria-hidden="true"></i>', values: (e) => [e.sourceLabel] },
+      { key: 'shared', label: '공유', icon: '<i class="fa-solid fa-link" aria-hidden="true"></i>', values: (e) => [e.shared ? 'y' : 'n'], name: (v) => (v === 'y' ? '공유 중' : '공유 안 함'), color: (v) => (v === 'y' ? 5 : 0), order: ['y', 'n'] },
     ],
     sorts: [
       { value: 'added', label: '올린 순서 (최근 먼저)', fn: (x, y) => (y.createdAt || '').localeCompare(x.createdAt || '') },
@@ -176,7 +176,7 @@ async function load() {
     box.className = `cards view-${view}`;
     tools.applyLayout(box);
     box.innerHTML = shown.length ? shown.map(view === 'ticket' ? ticketCard : posterCard).join('')
-      : `<p class="hint">${list.length ? '조건에 맞는 로그가 없어요.' : '아직 보관한 로그가 없어요. <b>+ 로그 올리기</b>로 시작해 보세요.'}</p>`;
+      : `<p class="hint">${list.length ? '조건에 맞는 로그가 없어요.' : '아직 보관한 로그가 없어요. <b><i class="fa-solid fa-plus" aria-hidden="true"></i> 로그 올리기</b>로 시작해 보세요.'}</p>`;
     resolvePrivateImages(box);
     markOneCol();
   }

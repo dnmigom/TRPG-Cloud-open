@@ -1,17 +1,17 @@
 // 로그 올리기 화면 (목록 화면 위에 창으로 떠요): ① 파일 읽기 → ② 미리보기 + 이미지별 공개/비공개 선택 → ③ 보관
-import { CONFIG } from '../../config.js?v=2026.12.18-d';
-import { getToken } from '../core/github.js?v=2026.12.18-d';
-import { parseLogFile, SOURCES } from '../parsers/detect.js?v=2026.12.18-d';
-import { collectImageRefs, refKind, migrateImages, EMBED_PREFIX } from '../core/images.js?v=2026.12.18-d';
-import { loadIndex, saveLog, newLogId, loadSettings, designGroup, loadCharacters } from '../core/store.js?v=2026.12.18-d';
-import { renderBlock, decorate, applyDesign, esc } from '../core/render.js?v=2026.12.18-d';
-import { MISSING_SRC } from '../core/private-images.js?v=2026.12.18-d';
-import { $, toast, busy, getTheme } from '../core/ui.js?v=2026.12.18-d';
-import { STATUSES, tabSetting, readerTabs } from '../core/model.js?v=2026.12.18-d';
-import { campaignFieldHtml, bindCampaignField } from '../core/campaign.js?v=2026.12.18-d';
-import { shapeOfFile, shapeOfUrl } from '../core/cover.js?v=2026.12.18-d';
-import { removeImage } from '../core/images.js?v=2026.12.18-d';
-import { storeImages } from '../core/images.js?v=2026.12.18-d';
+import { CONFIG } from '../../config.js?v=2026.12.18-f';
+import { getToken } from '../core/github.js?v=2026.12.18-f';
+import { parseLogFile, SOURCES } from '../parsers/detect.js?v=2026.12.18-f';
+import { collectImageRefs, refKind, migrateImages, EMBED_PREFIX } from '../core/images.js?v=2026.12.18-f';
+import { loadIndex, saveLog, newLogId, loadSettings, designGroup, loadCharacters } from '../core/store.js?v=2026.12.18-f';
+import { renderBlock, decorate, applyDesign, esc } from '../core/render.js?v=2026.12.18-f';
+import { MISSING_SRC } from '../core/private-images.js?v=2026.12.18-f';
+import { $, toast, busy, getTheme } from '../core/ui.js?v=2026.12.18-f';
+import { STATUSES, tabSetting, readerTabs } from '../core/model.js?v=2026.12.18-f';
+import { campaignFieldHtml, bindCampaignField } from '../core/campaign.js?v=2026.12.18-f';
+import { shapeOfFile, shapeOfUrl } from '../core/cover.js?v=2026.12.18-f';
+import { removeImage } from '../core/images.js?v=2026.12.18-f';
+import { storeImages } from '../core/images.js?v=2026.12.18-f';
 
 // app: 화면을 그릴 상자
 export function mountUpload(app) {
@@ -21,8 +21,8 @@ export function mountUpload(app) {
       <h2>로그 업로드</h2>
       <p class="hint">코코포리아는 HTML·JSON 모두, Roll20은 HTML을 올릴 수 있어요. 코코포리아는 아이콘과 시간까지 들어 있는 <b>JSON</b>을 추천해요.</p>
       <div class="seg-btns" id="src-mode">
-        <button type="button" data-m="file" class="on">📄 파일 올리기</button>
-        <button type="button" data-m="paste">📋 코드 붙여 넣기</button>
+        <button type="button" data-m="file" class="on"><i class="fa-solid fa-file-arrow-up" aria-hidden="true"></i> 파일 올리기</button>
+        <button type="button" data-m="paste"><i class="fa-solid fa-paste" aria-hidden="true"></i> 코드 붙여 넣기</button>
       </div>
       <div class="form">
         <label class="src-file">로그 파일 <input type="file" id="file" accept=".html,.htm,.json"></label>
@@ -48,19 +48,19 @@ export function mountUpload(app) {
           </div>
           <label>대표 이미지 파일 <input type="file" id="cover" accept="image/*"></label>
           <div class="row">
-            <select id="cover-priv"><option value="public">공개로 올리기</option><option value="private">🔒 비공개로 올리기</option></select>
+            <select id="cover-priv"><option value="public">공개로 올리기</option><option value="private">비공개로 올리기</option></select>
             <input type="text" id="cover-url" placeholder="또는 이미지 주소">
-            <button type="button" class="btn small danger" id="cover-clear" title="고른 대표 이미지 지우기">🗑</button>
+            <button type="button" class="btn small danger" id="cover-clear" title="고른 대표 이미지 지우기"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>
           </div>
           <label>포스터 모양 <select id="cover-shape">
-            <option value="">자동 (이미지 비율로)</option><option value="portrait">▯ 세로형</option><option value="landscape">▭ 가로형</option></select></label>
+            <option value="">자동 (이미지 비율로)</option><option value="portrait">세로형</option><option value="landscape">가로형</option></select></label>
         </div>
       </div>
       <div class="row end"><button id="btn-parse" class="btn primary">읽어 오기</button></div>
     </section>
     <section id="step2" class="card" hidden></section>`;
 
-  if (!getToken()) toast('보관하려면 먼저 ⚙ 연결하기에서 토큰을 넣어 주세요.', true);
+  if (!getToken()) toast('보관하려면 먼저 연결하기에서 토큰을 넣어 주세요.', true);
   let campaignField = bindCampaignField($('#campaign-wrap'));
   $('#cover-clear').addEventListener('click', () => { $('#cover').value = ''; $('#cover-url').value = ''; });
   loadIndex().then((list) => {
@@ -161,7 +161,7 @@ if (m === 'paste') $('#paste').focus();
       <div class="summary">
         <div><b>${esc(SOURCES[log.source].label)}</b> · 메시지 ${log.messages.length}개 · 탭 ${log.tabs.map(esc).join(', ')}</div>
         <div class="meta">등장: ${names.map(esc).join(', ')}</div>
-        ${state.applied.length ? `<div class="meta">📦 캐릭터 보관함 적용: ${state.applied.map(esc).join(', ')}</div>` : ''}
+        ${state.applied.length ? `<div class="meta"><i class="fa-solid fa-box" aria-hidden="true"></i> 캐릭터 보관함 적용: ${state.applied.map(esc).join(', ')}</div>` : ''}
       </div>
 
       <h3>이미지 ${refs.length}개 <small>— 공개 여부를 정하고, 필요하면 새 이미지로 바꿔 주세요</small></h3>
@@ -172,35 +172,35 @@ if (m === 'paste') $('#paste').focus();
           코코포리아 서버 주소로만 연결된 이미지는 서버에서 지워지면 불러올 수 없으니, 원본 그림 파일이 있다면 여기서 바꿔 두는 게 안전해요.
           화질이 더 좋은 원본으로 바꾸고 싶을 때도 쓰세요. 바꾸지 않은 이미지는 원래 이미지를 그대로 보관해요.
         </div>` : ''}
-        <p class="hint">🔒 비공개로 고른 이미지는 비공개 저장소에만 들어가고, 공유 링크에서도 보이지 않아요.
+        <p class="hint"><i class="fa-solid fa-lock" aria-hidden="true"></i> 비공개로 고른 이미지는 비공개 저장소에만 들어가고, 공유 링크에서도 보이지 않아요.
         <b>한 번 공개로 올린 이미지는 완전히 되돌릴 수 없으니</b>, 절대 공개하면 안 되는 이미지는 여기서 꼭 비공개로 골라 주세요.</p>
         <div class="row">
           <button class="btn small" id="all-public">모두 공개</button>
-          <button class="btn small" id="all-private">모두 🔒 비공개</button>
+          <button class="btn small" id="all-private">모두 <i class="fa-solid fa-lock" aria-hidden="true"></i> 비공개</button>
         </div>
         <ul class="image-choices">
           ${refs.map((ref, i) => `
             <li data-i="${i}"${state.removed.has(ref) ? ' class="removed"' : ''}>
               <img src="${esc(thumbSrc(ref))}" alt="" loading="lazy">
               <div class="image-info">
-                ${state.removed.has(ref) ? `<div class="row"><span class="badge danger">🗑 지울 이미지</span><span class="meta">보관할 때 이 로그에서 빠져요</span>
+                ${state.removed.has(ref) ? `<div class="row"><span class="badge danger"><i class="fa-solid fa-trash-can" aria-hidden="true"></i> 지울 이미지</span><span class="meta">보관할 때 이 로그에서 빠져요</span>
                   <button class="btn small" data-keep="${i}">되돌리기</button></div>` : ''}
                 <div class="meta">${esc(sourceText(ref))} · ${counts.get(ref)}번 사용 · ${esc(usedBy(ref))}</div>
                 <div class="seg">
                   <label><input type="radio" name="p${i}" value="public" data-ref="${i}"${choices[ref] === 'public' ? ' checked' : ''}> 공개</label>
-                  <label><input type="radio" name="p${i}" value="private" data-ref="${i}"${choices[ref] === 'private' ? ' checked' : ''}> 🔒 비공개</label>
+                  <label><input type="radio" name="p${i}" value="private" data-ref="${i}"${choices[ref] === 'private' ? ' checked' : ''}> <i class="fa-solid fa-lock" aria-hidden="true"></i> 비공개</label>
                 </div>
                 <div class="row">
                   ${state.replacements[ref]
                     ? `<span class="badge share">교체: ${esc(state.replacements[ref].name)}</span><button class="btn small ghost" data-undo="${i}">원래 이미지로</button>`
                     : `<label class="btn small">새 이미지로 교체<input type="file" accept="image/*" data-rep="${i}" hidden></label><span class="meta">바꾸지 않으면 원래 이미지를 보관해요</span>`}
-                  ${state.removed.has(ref) ? '' : `<button class="btn small danger" data-remove="${i}" title="이 이미지를 로그에서 빼요 (스탠딩·본문 그림·삽화 모두)">🗑 지우기</button>`}
+                  ${state.removed.has(ref) ? '' : `<button class="btn small danger" data-remove="${i}" title="이 이미지를 로그에서 빼요 (스탠딩·본문 그림·삽화 모두)"><i class="fa-solid fa-trash-can" aria-hidden="true"></i> 지우기</button>`}
                 </div>
               </div>
             </li>`).join('')}
         </ul>` : '<p class="hint">이 로그에는 이미지가 없어요.</p>'}
 
-      <h3>📖 읽기 화면 필터 <small>— 체크한 탭·인물만 읽기 화면에 필터 버튼으로 나와요 (선택)</small></h3>
+      <h3><i class="fa-solid fa-book-open" aria-hidden="true"></i> 읽기 화면 필터 <small>— 체크한 탭·인물만 읽기 화면에 필터 버튼으로 나와요 (선택)</small></h3>
       <div class="rf-group" data-rf="tabs"><b class="meta">탭</b>
         <div class="rf-list">${readerTabs(log).map((t) => `<label class="chip-check"><input type="checkbox" value="${esc(t)}"${state.rf.tabs.has(t) ? ' checked' : ''}><span>${esc(tabSetting(log, t).label)}</span></label>`).join('')}</div></div>
       <div class="rf-group" data-rf="people"><b class="meta">인물</b>
@@ -253,7 +253,7 @@ if (m === 'paste') $('#paste').focus();
   }
 
   async function save() {
-    if (!getToken()) return toast('먼저 ⚙ 연결하기에서 토큰을 넣어 주세요.', true);
+    if (!getToken()) return toast('먼저 연결하기에서 토큰을 넣어 주세요.', true);
     const { log, embedded, bytes, file, choices, replacements } = state;
     const result = await busy(async (progress) => {
       const id = newLogId();

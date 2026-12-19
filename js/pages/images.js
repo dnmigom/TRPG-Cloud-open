@@ -1,14 +1,14 @@
 // 이미지: 올린 이미지 전부 보기 + "이미지 올리기" 창 (imgBB 대신 쓰는 곳)
 //   공개 이미지 = 공개 이미지 저장소의 images/ (CDN 주소로 어디든 붙여 넣기)
 //   비공개 이미지 = 비공개 데이터 저장소의 images/ (로그 안에서만 보임)
-import { CONFIG } from '../../config.js?v=2026.12.18-d';
-import { getToken, listFiles, cdnUrl, REPO, readJSON, commitFiles, readBytes, isPublicImageUrl } from '../core/github.js?v=2026.12.18-d';
-import { loadIndex, loadLog, saveLog } from '../core/store.js?v=2026.12.18-d';
-import { uploadFiles, PRIVATE_PREFIX, collectImageRefs, remapRef } from '../core/images.js?v=2026.12.18-d';
-import { esc, imgSrcAttrs } from '../core/render.js?v=2026.12.18-d';
-import { resolvePrivateImages } from '../core/private-images.js?v=2026.12.18-d';
-import { createListTools } from '../core/listtools.js?v=2026.12.18-d';
-import { $, setupPage, toast, busy, copyText, openSheet } from '../core/ui.js?v=2026.12.18-d';
+import { CONFIG } from '../../config.js?v=2026.12.18-f';
+import { getToken, listFiles, cdnUrl, REPO, readJSON, commitFiles, readBytes, isPublicImageUrl } from '../core/github.js?v=2026.12.18-f';
+import { loadIndex, loadLog, saveLog } from '../core/store.js?v=2026.12.18-f';
+import { uploadFiles, PRIVATE_PREFIX, collectImageRefs, remapRef } from '../core/images.js?v=2026.12.18-f';
+import { esc, imgSrcAttrs } from '../core/render.js?v=2026.12.18-f';
+import { resolvePrivateImages } from '../core/private-images.js?v=2026.12.18-f';
+import { createListTools } from '../core/listtools.js?v=2026.12.18-f';
+import { $, setupPage, toast, busy, copyText, openSheet } from '../core/ui.js?v=2026.12.18-f';
 
 setupPage('images');
 document.title = `이미지 · ${CONFIG.SITE_TITLE}`;
@@ -36,16 +36,16 @@ if (!getToken()) {
   app.innerHTML = `
     <section class="card">
       <h2>보관함에 연결해 주세요</h2>
-      <p>오른쪽 위 <b>⚙ 연결하기</b>에 GitHub 토큰을 넣으면 올린 이미지가 보여요.</p>
+      <p>오른쪽 위 <b><i class="fa-solid fa-gear" aria-hidden="true"></i> 연결하기</b>에 GitHub 토큰을 넣으면 올린 이미지가 보여요.</p>
     </section>`;
 } else {
   app.innerHTML = `
     <section class="card list-head">
       <div class="row between">
         <h2>이미지 <small class="meta" id="count"></small></h2>
-        <button class="btn primary" id="btn-upload">+ 이미지 올리기</button>
+        <button class="btn primary" id="btn-upload"><i class="fa-solid fa-plus" aria-hidden="true"></i> 이미지 올리기</button>
       </div>
-      <p class="hint">🔓 공개 이미지는 주소를 복사해 티스토리 등 어디에나 붙여 넣을 수 있어요. 🔒 비공개 이미지는 이 보관함의 로그 안에서만 보여요.</p>
+      <p class="hint"><i class="fa-solid fa-lock-open" aria-hidden="true"></i> 공개 이미지는 주소를 복사해 티스토리 등 어디에나 붙여 넣을 수 있어요. <i class="fa-solid fa-lock" aria-hidden="true"></i> 비공개 이미지는 이 보관함의 로그 안에서만 보여요.</p>
       <div class="group-tabs" id="group-tabs"></div>
       <div id="tools"></div>
       <div class="sel-bar" id="sel-bar" hidden></div>
@@ -55,11 +55,11 @@ if (!getToken()) {
     key: 'images',
     searchPlaceholder: '파일 이름 검색',
     search: (im) => `${im.path} ${groupsOf(im).map((g) => groups.groups.find((x) => x.id === g)?.name || '').join(' ')}`,
-    extra: '<button type="button" class="btn small" id="btn-select">☑ 여러 장 고르기</button>',
+    extra: '<button type="button" class="btn small" id="btn-select"><i class="fa-solid fa-square-check" aria-hidden="true"></i> 여러 장 고르기</button>',
     fields: [
-      { key: 'privacy', label: '공개 범위', icon: '🔒', values: (im) => [im.privacy], name: (v) => (v === 'public' ? '공개' : '비공개'), color: (v) => (v === 'public' ? 4 : 0), order: ['public', 'private'] },
-      { key: 'ext', label: '형식', icon: '🖼', values: (im) => [im.ext], name: (v) => v.toUpperCase() },
-      { key: 'size', label: '파일 크기', icon: '📦', values: (im) => [sizeBand(im.size)], name: (v) => SIZE_NAMES[v], color: (v) => ({ s: 4, m: 3, l: 8 })[v], order: ['s', 'm', 'l'] },
+      { key: 'privacy', label: '공개 범위', icon: '<i class="fa-solid fa-lock" aria-hidden="true"></i>', values: (im) => [im.privacy], name: (v) => (v === 'public' ? '공개' : '비공개'), color: (v) => (v === 'public' ? 4 : 0), order: ['public', 'private'] },
+      { key: 'ext', label: '형식', icon: '<i class="fa-solid fa-image" aria-hidden="true"></i>', values: (im) => [im.ext], name: (v) => v.toUpperCase() },
+      { key: 'size', label: '파일 크기', icon: '<i class="fa-solid fa-box" aria-hidden="true"></i>', values: (im) => [sizeBand(im.size)], name: (v) => SIZE_NAMES[v], color: (v) => ({ s: 4, m: 3, l: 8 })[v], order: ['s', 'm', 'l'] },
     ],
     sorts: [
       { value: 'name', label: '이름순' },
@@ -111,8 +111,8 @@ function cardHtml(im, i) {
     <article class="img-card${on ? ' picked' : ''}" data-i="${i}">
       <button type="button" class="img-thumb" data-a="${selecting ? 'pick' : 'view'}" title="${selecting ? '고르기' : '크게 보기'}">
         <img ${imgSrcAttrs(im.ref)} alt="" loading="lazy">
-        <span class="img-badge ${im.privacy}">${im.privacy === 'public' ? '🔓 공개' : '🔒 비공개'}</span>
-        ${selecting ? `<span class="img-check">${on ? '✓' : ''}</span>` : ''}
+        <span class="img-badge ${im.privacy}">${im.privacy === 'public' ? '<i class="fa-solid fa-lock-open" aria-hidden="true"></i> 공개' : '<i class="fa-solid fa-lock" aria-hidden="true"></i> 비공개'}</span>
+        ${selecting ? `<span class="img-check">${on ? '<i class="fa-solid fa-check" aria-hidden="true"></i>' : ''}</span>` : ''}
       </button>
       <div class="img-body">
         <div class="img-name" title="${esc(im.path)}">${esc(name)}</div>
@@ -122,9 +122,9 @@ function cardHtml(im, i) {
           ${im.privacy === 'public'
             ? '<button type="button" class="btn small" data-a="url">주소 복사</button><button type="button" class="btn small ghost" data-a="tag" title="&lt;img&gt; 태그 복사">&lt;img&gt;</button>'
             : '<button type="button" class="btn small" data-a="view">크게 보기</button>'}
-          <button type="button" class="btn small ghost" data-a="group" title="그룹 정하기">🏷</button>
-          <button type="button" class="btn small ghost" data-a="move" title="${im.privacy === 'public' ? '비공개로 바꾸기' : '공개로 바꾸기'}">${im.privacy === 'public' ? '🔒' : '🔓'}</button>
-          <button type="button" class="btn small danger" data-a="delete" title="저장소에서 지우기">🗑</button>
+          <button type="button" class="btn small ghost" data-a="group" title="그룹 정하기"><i class="fa-solid fa-tag" aria-hidden="true"></i></button>
+          <button type="button" class="btn small ghost" data-a="move" title="${im.privacy === 'public' ? '비공개로 바꾸기' : '공개로 바꾸기'}">${im.privacy === 'public' ? '<i class="fa-solid fa-lock" aria-hidden="true"></i>' : '<i class="fa-solid fa-lock-open" aria-hidden="true"></i>'}</button>
+          <button type="button" class="btn small danger" data-a="delete" title="저장소에서 지우기"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>
         </div>
       </div>
     </article>`;
@@ -144,8 +144,8 @@ function drawGroupTabs() {
     ${groups.groups.map((x) => `<button type="button" class="gtab${activeGroup === x.id ? ' on' : ''}" data-g="${esc(x.id)}">
       <span class="lt-dot t${x.color ?? 0}"></span>${esc(x.name)} <small>${count((im) => liveGroups(im).includes(x.id))}</small></button>`).join('')}
     <button type="button" class="gtab${activeGroup === '__none__' ? ' on' : ''}" data-g="__none__">그룹 없음 <small>${count((im) => !liveGroups(im).length)}</small></button>
-    <button type="button" class="gtab add" data-gact="new">＋ 새 그룹</button>
-    ${g ? '<span class="gtab-tools"><button type="button" class="btn small ghost" data-gact="left" title="그룹을 왼쪽으로">◀</button><button type="button" class="btn small ghost" data-gact="right" title="그룹을 오른쪽으로">▶</button><button type="button" class="btn small ghost" data-gact="rename">✎ 이름</button><button type="button" class="btn small ghost" data-gact="color">🎨 색</button><button type="button" class="btn small ghost danger" data-gact="remove">그룹 삭제</button></span>' : ''}`;
+    <button type="button" class="gtab add" data-gact="new"><i class="fa-solid fa-plus" aria-hidden="true"></i> 새 그룹</button>
+    ${g ? '<span class="gtab-tools"><button type="button" class="btn small ghost" data-gact="left" title="그룹을 왼쪽으로"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button><button type="button" class="btn small ghost" data-gact="right" title="그룹을 오른쪽으로"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button><button type="button" class="btn small ghost" data-gact="rename"><i class="fa-solid fa-pen" aria-hidden="true"></i> 이름</button><button type="button" class="btn small ghost" data-gact="color"><i class="fa-solid fa-palette" aria-hidden="true"></i> 색</button><button type="button" class="btn small ghost danger" data-gact="remove">그룹 삭제</button></span>' : ''}`;
 }
 
 let shown = [];
@@ -163,17 +163,17 @@ function draw() {
       <button type="button" class="btn small" data-s="all">보이는 것 모두</button>
       <button type="button" class="btn small" data-s="none">고른 것 해제</button>
       <span class="sel-sp"></span>
-      <button type="button" class="btn small" data-s="group"${picked.size ? '' : ' disabled'}>🏷 그룹 정하기</button>
+      <button type="button" class="btn small" data-s="group"${picked.size ? '' : ' disabled'}><i class="fa-solid fa-tag" aria-hidden="true"></i> 그룹 정하기</button>
       ${activeGroup && activeGroup !== '__none__' ? `<button type="button" class="btn small" data-s="ungroup"${picked.size ? '' : ' disabled'}>이 그룹에서 빼기</button>` : ''}
-      <button type="button" class="btn small" data-s="to-private"${picked.size ? '' : ' disabled'}>🔒 비공개로</button>
-      <button type="button" class="btn small" data-s="to-public"${picked.size ? '' : ' disabled'}>🔓 공개로</button>
-      <button type="button" class="btn small danger" data-s="delete"${picked.size ? '' : ' disabled'}>🗑 삭제</button>
+      <button type="button" class="btn small" data-s="to-private"${picked.size ? '' : ' disabled'}><i class="fa-solid fa-lock" aria-hidden="true"></i> 비공개로</button>
+      <button type="button" class="btn small" data-s="to-public"${picked.size ? '' : ' disabled'}><i class="fa-solid fa-lock-open" aria-hidden="true"></i> 공개로</button>
+      <button type="button" class="btn small danger" data-s="delete"${picked.size ? '' : ' disabled'}><i class="fa-solid fa-trash-can" aria-hidden="true"></i> 삭제</button>
       <button type="button" class="btn small ghost" data-s="done">끝내기</button>`;
   }
   const box = $('#cards');
   tools.applyLayout(box);
   box.innerHTML = shown.length ? shown.map(cardHtml).join('')
-    : `<p class="hint">${images.length ? (inTab.length ? '조건에 맞는 이미지가 없어요.' : '이 그룹에는 아직 이미지가 없어요. 이미지의 🏷 버튼으로 넣어 보세요.') : '아직 올린 이미지가 없어요. <b>+ 이미지 올리기</b>로 시작해 보세요.'}</p>`;
+    : `<p class="hint">${images.length ? (inTab.length ? '조건에 맞는 이미지가 없어요.' : '이 그룹에는 아직 이미지가 없어요. 이미지의 <i class="fa-solid fa-tag" aria-hidden="true"></i> 버튼으로 넣어 보세요.') : '아직 올린 이미지가 없어요. <b><i class="fa-solid fa-plus" aria-hidden="true"></i> 이미지 올리기</b>로 시작해 보세요.'}</p>`;
   resolvePrivateImages(box);
 }
 
@@ -212,7 +212,7 @@ function groupDialog(list, anchor) {
     pop.innerHTML = `<div class="lt-pop-title">${list.length > 1 ? `${list.length}장의 ` : ''}그룹</div>
       <div class="lt-opts">${groups.groups.length ? groups.groups.map((g) => `<label class="lt-opt"><input type="checkbox" data-g="${esc(g.id)}"${state(g) === 'all' ? ' checked' : ''}>
         <span class="lt-tag t${g.color ?? 0}">${esc(g.name)}</span></label>`).join('') : '<p class="hint">아직 그룹이 없어요.</p>'}</div>
-      <div class="lt-pop-foot"><button type="button" class="btn small" data-new>＋ 새 그룹</button><button type="button" class="btn small primary" data-ok>닫기</button></div>`;
+      <div class="lt-pop-foot"><button type="button" class="btn small" data-new><i class="fa-solid fa-plus" aria-hidden="true"></i> 새 그룹</button><button type="button" class="btn small primary" data-ok>닫기</button></div>`;
     pop.querySelectorAll('[data-g]').forEach((c) => { if (state(groups.groups.find((g) => g.id === c.dataset.g)) === 'some') c.indeterminate = true; });
   };
   render();
@@ -281,7 +281,7 @@ async function deleteImages(list) {
 // 파일을 다른 저장소로 옮기고, 그 이미지를 쓰던 로그의 주소도 모두 바꿔 준다.
 async function moveImages(list, to) {
   if (!list.length) return toast(to === 'private' ? '고른 것 중 공개 이미지가 없어요.' : '고른 것 중 비공개 이미지가 없어요.', true);
-  const msg = `${list.length === 1 ? '이 이미지를' : `이미지 ${list.length}장을`} ${to === 'private' ? '🔒 비공개' : '🔓 공개'}로 바꿀까요?\n\n`
+  const msg = `${list.length === 1 ? '이 이미지를' : `이미지 ${list.length}장을`} ${to === 'private' ? '비공개' : '공개'}로 바꿀까요?\n\n`
     + (to === 'private'
       ? '• 비공개 저장소로 옮겨서, 이 보관함의 로그 안에서만 보여요. 티스토리 등 다른 곳에 붙여 넣은 주소로는 더 이상 보이지 않아요.\n• 공유 링크에서도 빠져요. 공유 중인 로그는 공유 링크를 다시 만들어 주세요.\n• 공개 저장소의 기록(커밋 내역)과 CDN 사본에는 한동안 남을 수 있어요.\n'
       : '• 공개 저장소로 옮겨서, 주소만 있으면 누구나 볼 수 있어요.\n')
@@ -432,7 +432,7 @@ function openViewer(im) {
     <div class="img-viewer">
       <img ${imgSrcAttrs(im.ref)} alt="">
       <div class="img-viewer-info">
-        <div class="meta">${im.privacy === 'public' ? '🔓 공개' : '🔒 비공개'} · ${esc(im.ext.toUpperCase())} · ${fmtSize(im.size)} · ${esc(im.path)}</div>
+        <div class="meta">${im.privacy === 'public' ? '<i class="fa-solid fa-lock-open" aria-hidden="true"></i> 공개' : '<i class="fa-solid fa-lock" aria-hidden="true"></i> 비공개'} · ${esc(im.ext.toUpperCase())} · ${fmtSize(im.size)} · ${esc(im.path)}</div>
         ${im.privacy === 'public' ? `
           <input type="text" readonly value="${esc(im.url)}">
           <div class="row"><button class="btn small" data-a="url">주소 복사</button><button class="btn small" data-a="tag">&lt;img&gt; 태그 복사</button></div>`
@@ -455,7 +455,7 @@ function openUpload() {
       비공개로 올리면 이 보관함의 로그 안에서만 보여요.</p>
     <div class="form">
       <label>이미지 (여러 장 가능) <input type="file" id="up-files" accept="image/*" multiple></label>
-      <label>공개 범위 <select id="up-privacy"><option value="public">🔓 공개</option><option value="private">🔒 비공개</option></select></label>
+      <label>공개 범위 <select id="up-privacy"><option value="public">공개</option><option value="private">비공개</option></select></label>
       <label>그룹 <select id="up-group"><option value="">그룹 없음</option>${groups.groups.map((g) => `<option value="${esc(g.id)}"${g.id === activeGroup ? ' selected' : ''}>${esc(g.name)}</option>`).join('')}</select></label>
       <div class="row end"><button id="btn-up" class="btn primary">올리기</button></div>
     </div>
@@ -484,7 +484,7 @@ function openUpload() {
       li.innerHTML = `
         <img ${imgSrcAttrs(r.ref)} alt="">
         <div class="image-info">
-          <div class="meta">${esc(r.name)} · ${pub ? '🔓 공개' : '🔒 비공개'}</div>
+          <div class="meta">${esc(r.name)} · ${pub ? '<i class="fa-solid fa-lock-open" aria-hidden="true"></i> 공개' : '<i class="fa-solid fa-lock" aria-hidden="true"></i> 비공개'}</div>
           ${pub ? `<input type="text" readonly value="${esc(r.ref)}">
           <div class="row">
             <button class="btn small" data-c="url">주소 복사</button>

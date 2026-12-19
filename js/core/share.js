@@ -1,9 +1,9 @@
 // 공유: 정리본을 암호화해서 공개 사이트 저장소의 shared/ 폴더에 올린다.
 // 열쇠는 링크의 # 뒤에만 들어 있어서, 저장소를 뒤져도 열쇠 없이는 읽을 수 없다.
-import { REPO, commitFiles } from './github.js?v=2026.12.18-d';
-import { refKind } from './images.js?v=2026.12.18-d';
-import { visibleBlocks } from './render.js?v=2026.12.18-d';
-import { normalizeLog } from './model.js?v=2026.12.18-d';
+import { REPO, commitFiles } from './github.js?v=2026.12.18-f';
+import { refKind } from './images.js?v=2026.12.18-f';
+import { visibleBlocks } from './render.js?v=2026.12.18-f';
+import { normalizeLog } from './model.js?v=2026.12.18-f';
 
 const b64u = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const unb64u = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
@@ -30,7 +30,7 @@ export async function decryptJSON(payloadText, keyStr) {
 }
 
 // 공유용 사본: 숨긴 메시지와 비공개 이미지를 뺀다.
-const LOCKED = '<span class="locked-image">🔒 비공개 이미지</span>';
+const LOCKED = '<span class="locked-image"><i class="fa-solid fa-lock" aria-hidden="true"></i> 비공개 이미지</span>';
 function stripPrivate(html) {
   if (!/<img\b/i.test(html)) return html;
   const tpl = document.createElement('template');

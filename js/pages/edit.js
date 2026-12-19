@@ -1,32 +1,32 @@
 // 편집 화면
 //  - 코코포리아 로그: 블록 편집 (분할·삽화·BGM·대사 추가, 탭/캐릭터/삽화/디자인 설정, 블록 선택 모드)
 //  - Roll20 로그: 메시지 편집 (추가·편집·삭제, 일괄 편집, 디자인 옵션)
-import { CONFIG } from '../../config.js?v=2026.12.18-d';
-import { getToken, listFiles, cdnUrl, REPO } from '../core/github.js?v=2026.12.18-d';
+import { CONFIG } from '../../config.js?v=2026.12.18-f';
+import { getToken, listFiles, cdnUrl, REPO } from '../core/github.js?v=2026.12.18-f';
 import {
   loadLog, saveLog, deleteLog, loadOriginal, loadSettings, saveSettings, designGroup, loadIndex,
-} from '../core/store.js?v=2026.12.18-d';
-import { parseLogFile, decodeBytes } from '../parsers/detect.js?v=2026.12.18-d';
-import { sanitizeHTML, esc } from '../parsers/common.js?v=2026.12.18-d';
+} from '../core/store.js?v=2026.12.18-f';
+import { parseLogFile, decodeBytes } from '../parsers/detect.js?v=2026.12.18-f';
+import { sanitizeHTML, esc } from '../parsers/common.js?v=2026.12.18-f';
 import {
   normalizeLog, readerTabs, effTab, CHAT_TAB, R20_VAR_LABELS, nextId, indexOfId, tabSetting, TAB_TYPES, FONTS, plainText, isRoll20Hidden, newNarrator, renameSpeaker, STATUSES, speakerVisible,
-} from '../core/model.js?v=2026.12.18-d';
+} from '../core/model.js?v=2026.12.18-f';
 import {
   collectImageRefs, refKind, migrateImages, replaceWithFile, replaceWithUrl, retryImage, changePrivacy,
   storeImages, PRIVATE_PREFIX, EMBED_PREFIX,
   removeImage,
-} from '../core/images.js?v=2026.12.18-d';
-import { LOCK_SRC, MISSING_SRC, resolvePrivateImages } from '../core/private-images.js?v=2026.12.18-d';
-import { publishShare, unpublishShare, shareUrl } from '../core/share.js?v=2026.12.18-d';
+} from '../core/images.js?v=2026.12.18-f';
+import { LOCK_SRC, MISSING_SRC, resolvePrivateImages } from '../core/private-images.js?v=2026.12.18-f';
+import { publishShare, unpublishShare, shareUrl } from '../core/share.js?v=2026.12.18-f';
 import {
   renderBlock, renderList, decorate, applyDesign, sectionNumbers, displayText, storeText, toHex, randomColor, youtubeId, imgSrcAttrs, statusBadge, dateRange,
-} from '../core/render.js?v=2026.12.18-d';
-import { $, setupPage, toast, busy, copyText, downloadFile, getTheme, params } from '../core/ui.js?v=2026.12.18-d';
-import { countInHtml, replaceInHtml, countInText, replaceInText, highlight } from '../core/replace.js?v=2026.12.18-d';
-import { pickColor, colorButtonHtml } from '../core/colorpicker.js?v=2026.12.18-d';
-import { campaignFieldHtml, bindCampaignField } from '../core/campaign.js?v=2026.12.18-d';
-import { COVER_SHAPES, shapeOfImg, STAMP_COLORS as RULE_COLORS } from '../core/cover.js?v=2026.12.18-d';
-import { tagColor } from '../core/listtools.js?v=2026.12.18-d';
+} from '../core/render.js?v=2026.12.18-f';
+import { $, setupPage, toast, busy, copyText, downloadFile, getTheme, params } from '../core/ui.js?v=2026.12.18-f';
+import { countInHtml, replaceInHtml, countInText, replaceInText, highlight } from '../core/replace.js?v=2026.12.18-f';
+import { pickColor, colorButtonHtml } from '../core/colorpicker.js?v=2026.12.18-f';
+import { campaignFieldHtml, bindCampaignField } from '../core/campaign.js?v=2026.12.18-f';
+import { COVER_SHAPES, shapeOfImg, STAMP_COLORS as RULE_COLORS } from '../core/cover.js?v=2026.12.18-f';
+import { tagColor } from '../core/listtools.js?v=2026.12.18-f';
 
 setupPage('edit');
 const app = $('#app');
@@ -46,7 +46,7 @@ const history = { undo: [], redo: [] };
 init();
 
 async function init() {
-  if (!getToken()) { app.innerHTML = '<section class="card"><p>편집하려면 ⚙ 연결하기에서 토큰을 넣어 주세요.</p></section>'; return; }
+  if (!getToken()) { app.innerHTML = '<section class="card"><p>편집하려면 <i class="fa-solid fa-gear" aria-hidden="true"></i> 연결하기에서 토큰을 넣어 주세요.</p></section>'; return; }
   try {
     log = await loadLog(id);
   } catch (e) {
@@ -111,9 +111,9 @@ function layout() {
           <div class="ed-title" id="ed-title"></div>
           <div class="row">
             <button id="btn-save" class="btn primary small" disabled>저장됨</button>
-            <button id="btn-undo" class="btn small" disabled title="실행 취소 (Ctrl+Z)">↶ 실행 취소</button>
-            <button id="btn-redo" class="btn small" disabled title="다시 실행 (Ctrl+Y)">↷</button>
-            <a class="btn small" href="read.html?id=${encodeURIComponent(id)}">📖 읽기</a>
+            <button id="btn-undo" class="btn small" disabled title="실행 취소 (Ctrl+Z)"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> 실행 취소</button>
+            <button id="btn-redo" class="btn small" disabled title="다시 실행 (Ctrl+Y)"><i class="fa-solid fa-rotate-right" aria-hidden="true"></i></button>
+            <a class="btn small" href="read.html?id=${encodeURIComponent(id)}"><i class="fa-solid fa-book-open" aria-hidden="true"></i> 읽기</a>
           </div>
         </div>
         <nav class="ed-tabs">${PANELS.map(([k, l]) => `<button data-panel="${k}">${l}</button>`).join('')}</nav>
@@ -125,10 +125,10 @@ function layout() {
           <div class="fr-box" title="대사·주사위 결과·섹션 제목 속 글자를 찾아 바꿔요 (찾기만 할 때는 Ctrl+F)">
             <b class="meta">찾아 바꾸기</b>
             <input type="text" id="fr-find" placeholder="찾을 말">
-            <span class="fr-arrow">→</span>
+            <span class="fr-arrow"><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></span>
             <input type="text" id="fr-rep" placeholder="바꿀 말">
-            <button class="btn small" id="fr-prev" title="이전 찾기">◀</button>
-            <button class="btn small" id="fr-next" title="다음 찾기">▶</button>
+            <button class="btn small" id="fr-prev" title="이전 찾기"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button>
+            <button class="btn small" id="fr-next" title="다음 찾기"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
             <span class="meta fr-count" id="fr-count"></span>
             <button class="btn small" id="fr-one" title="지금 표시된 곳 하나만 바꾸고 다음으로">바꾸기</button>
             <button class="btn small primary" id="fr-all" title="찾은 곳을 한 번에 모두 바꾸기">모두 바꾸기</button>
@@ -136,7 +136,7 @@ function layout() {
           <select id="f-tab" title="특정 탭만 보기 (결과물에는 적용되지 않아요)"></select>
           <select id="f-who" title="특정 캐릭터 메시지만 보기 (결과물에는 적용되지 않아요)"></select>
           <label class="check" title="숨긴 대사와, 캐릭터·탭 토글을 꺼서 안 보이는 대사만 보기"><input type="checkbox" id="f-hidden"> 숨긴·끈 것만</label>
-          <button id="btn-select" class="btn small">☑ 블록 선택 모드</button>
+          <button id="btn-select" class="btn small"><i class="fa-solid fa-square-check" aria-hidden="true"></i> 블록 선택 모드</button>
           <span class="meta" id="f-count"></span>
         </div>
         <div id="sel-bar" class="card sel-bar" hidden></div>
@@ -327,7 +327,7 @@ function setupFindReplace() {
       if (m.kind === 'section') total += countInText(m.title, fr.term);
     }
     if (!total) return toast('찾는 말이 없어요.', true);
-    if (!confirm(`"${fr.term}"을(를) "${rep}"(으)로 ${total}곳 모두 바꿀까요?\n(숨기거나 꺼 둔 대사도 포함돼요. ↶ 실행 취소로 되돌릴 수 있어요.)`)) return;
+    if (!confirm(`"${fr.term}"을(를) "${rep}"(으)로 ${total}곳 모두 바꿀까요?\n(숨기거나 꺼 둔 대사도 포함돼요. 실행 취소로 되돌릴 수 있어요.)`)) return;
     change(() => {
       for (const m of log.messages) {
         if (m.kind === 'message') {
@@ -431,8 +431,8 @@ function drawSelBar() {
   const n = selected.size;
   bar.innerHTML = `
     <b>${n}개 선택</b>
-    <button class="btn small" data-s="up" ${n ? '' : 'disabled'}>↑ 위로</button>
-    <button class="btn small" data-s="down" ${n ? '' : 'disabled'}>↓ 아래로</button>
+    <button class="btn small" data-s="up" ${n ? '' : 'disabled'}><i class="fa-solid fa-arrow-up" aria-hidden="true"></i> 위로</button>
+    <button class="btn small" data-s="down" ${n ? '' : 'disabled'}><i class="fa-solid fa-arrow-down" aria-hidden="true"></i> 아래로</button>
     <span class="sep"></span>
     <select id="s-tab"><option value="">탭 변경…</option>${log.tabs.map((t) => `<option value="${esc(t)}">${esc(tabSetting(log, t).label)}</option>`).join('')}</select>
     <input type="text" id="s-name" list="dl-names" placeholder="발언자 변경…" style="width:130px">
@@ -519,12 +519,12 @@ function messageDialog(m, afterId) {
         <button type="button" data-cmd="strikeThrough" title="취소선"><s>S</s></button>
         <label title="글자색">A<input type="color" data-cmd="foreColor" value="#e05a5a"></label>
         <label title="배경색" class="hl">A<input type="color" data-cmd="hiliteColor" value="#ffe066"></label>
-        <button type="button" data-cmd="removeFormat" title="서식 지우기">✕ 서식</button>
+        <button type="button" data-cmd="removeFormat" title="서식 지우기"><i class="fa-solid fa-xmark" aria-hidden="true"></i> 서식</button>
       </div>
       <div class="rich" contenteditable="true">${m ? displayText(m.text) : ''}</div>
     </div>
     <textarea class="e-html" rows="9" spellcheck="false">${esc(m?.text || '')}</textarea>
-    <p class="hint e-html-note">⚠ 주사위·표·꾸민 글씨 같은 기능이 들어 있는 메시지예요. HTML을 직접 고치면 모양이 그대로 남아요. 서식 편집으로 바꾸면 일부 모양이 사라질 수 있어요.</p>
+    <p class="hint e-html-note"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> 주사위·표·꾸민 글씨 같은 기능이 들어 있는 메시지예요. HTML을 직접 고치면 모양이 그대로 남아요. 서식 편집으로 바꾸면 일부 모양이 사라질 수 있어요.</p>
     ${m?.roll ? `<p class="hint">주사위 결과는 그대로 유지돼요: ${esc(m.roll.result.split('\n')[0])}…</p>` : ''}
     <p class="hint">Ctrl+Enter로 확인</p>`, (d) => {
     const text = htmlMode ? sanitizeHTML(d.querySelector('.e-html').value) : sanitizeHTML(storeText(d.querySelector('.rich').innerHTML));
@@ -609,7 +609,7 @@ function imageDialog(m, afterId) {
       ${m ? `<img class="dlg-thumb" ${imgSrcAttrs(m.src)} alt="">` : ''}
       <label>이미지 파일 <input type="file" id="i-file" accept="image/*"></label>
       <label>또는 이미지 주소 <input type="text" id="i-url" value="${esc(m && !m.src.startsWith(PRIVATE_PREFIX) ? m.src : '')}" placeholder="https://..."></label>
-      <label>파일로 올릴 때 <select id="i-privacy"><option value="public">공개</option><option value="private">🔒 비공개</option></select></label>
+      <label>파일로 올릴 때 <select id="i-privacy"><option value="public">공개</option><option value="private">비공개</option></select></label>
       <div class="row"><label class="inline">크기 <input type="number" id="i-width" value="${m?.width || 100}" min="1" style="width:90px"></label>
         <select id="i-unit"><option value="%"${m?.unit !== 'px' ? ' selected' : ''}>%</option><option value="px"${m?.unit === 'px' ? ' selected' : ''}>px</option></select></div>
     </div>`, async (d) => {
@@ -690,7 +690,7 @@ function cardPreviewHtml() {
 function panelBasic(box) {
   box.innerHTML = `
     <section class="panel-sec">
-      <h4>📇 목록 카드 정보 <small>목록의 포스터형·티켓형 카드와 읽기 화면 위쪽에 보이는 정보예요</small></h4>
+      <h4><i class="fa-solid fa-address-card" aria-hidden="true"></i> 목록 카드 정보 <small>목록의 포스터형·티켓형 카드와 읽기 화면 위쪽에 보이는 정보예요</small></h4>
       <div class="card-preview">${cardPreviewHtml()}</div>
       <div class="form">
         <label>제목 <input type="text" id="p-title" value="${esc(log.title)}"></label>
@@ -712,15 +712,15 @@ function panelBasic(box) {
           <div class="cover-btns">
             <div class="row">
               <label class="btn small">파일 올리기<input type="file" accept="image/*" id="p-cover-file" hidden></label>
-              <select id="p-cover-priv" title="파일로 올릴 때"><option value="public">공개</option><option value="private">🔒 비공개</option></select>
+              <select id="p-cover-priv" title="파일로 올릴 때"><option value="public">공개</option><option value="private">비공개</option></select>
             </div>
             <div class="row">
               <button class="btn small" data-cover="url">주소로</button>
               <button class="btn small" data-cover="pick">저장소·로그에서 고르기</button>
-              ${log.cover ? '<button class="btn small danger" data-cover="clear">🗑 지우기</button>' : ''}
+              ${log.cover ? '<button class="btn small danger" data-cover="clear"><i class="fa-solid fa-trash-can" aria-hidden="true"></i> 지우기</button>' : ''}
             </div>
             <div class="row cover-shape"><span class="meta">포스터 모양</span>
-              <div class="seg-btns" id="p-shape">${Object.entries(COVER_SHAPES).map(([k, l]) => `<button type="button" data-shape="${k}" class="${(log.coverShape || 'portrait') === k ? 'on' : ''}">${k === 'portrait' ? '▯' : '▭'} ${l}</button>`).join('')}</div>
+              <div class="seg-btns" id="p-shape">${Object.entries(COVER_SHAPES).map(([k, l]) => `<button type="button" data-shape="${k}" class="${(log.coverShape || 'portrait') === k ? 'on' : ''}">${k === 'portrait' ? '<i class="fa-solid fa-image-portrait" aria-hidden="true"></i>' : '<i class="fa-solid fa-image" aria-hidden="true"></i>'} ${l}</button>`).join('')}</div>
               ${log.cover ? '<button type="button" class="btn small ghost" data-cover="auto" title="이미지의 가로·세로 비율을 보고 정해요">자동</button>' : ''}
             </div>
             <p class="hint">가로로 긴 이미지는 <b>가로형</b>으로 두면 목록의 포스터형에서 잘리지 않고 두 칸 너비로 보여요.</p>
@@ -733,7 +733,7 @@ function panelBasic(box) {
     </section>
 
     <section class="panel-sec">
-      <h4>📖 읽기 화면 필터 <small>체크한 탭·인물만 읽기 화면에 필터 버튼으로 나와요. 아무것도 체크하지 않으면 필터 줄이 보이지 않아요.</small></h4>
+      <h4><i class="fa-solid fa-book-open" aria-hidden="true"></i> 읽기 화면 필터 <small>체크한 탭·인물만 읽기 화면에 필터 버튼으로 나와요. 아무것도 체크하지 않으면 필터 줄이 보이지 않아요.</small></h4>
       <div class="rf-group" data-rf="tabs">
         <div class="row between"><b class="meta">탭</b><span><button class="btn small ghost" data-rf-all="tabs">모두</button><button class="btn small ghost" data-rf-none="tabs">해제</button></span></div>
         <div class="rf-list">${readerTabs(log).map((t) => `<label class="chip-check"><input type="checkbox" value="${esc(t)}"${log.readerFilters.tabs.includes(t) ? ' checked' : ''}><span>${esc(tabSetting(log, t).label)}</span></label>`).join('')}</div>
@@ -745,7 +745,7 @@ function panelBasic(box) {
     </section>
 
     <section class="panel-sec">
-      <h4>💾 새 로그 기본값</h4>
+      <h4><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> 새 로그 기본값</h4>
       <p class="hint">지금 로그의 <b>탭</b> 메뉴 설정(탭 이름 표시·통합·탭별 종류·색·서식)과 <b>디자인</b> 메뉴 설정을,
       앞으로 올리는 <b>${isRoll20 ? 'Roll20' : '코코포리아'}</b> 로그에 처음부터 적용해요. 코코포리아와 Roll20은 기본값을 따로 기억해요. 탭별 설정은 이름이 같은 탭에 적용돼요.</p>
       <button class="btn small primary" id="p-remember">탭·디자인 설정을 새 로그 기본값으로 기억하기</button>
@@ -754,10 +754,10 @@ function panelBasic(box) {
     <section class="panel-sec">
       <p class="meta">메시지 ${log.messages.filter((m) => m.kind === 'message').length}개 · 원본: ${esc(log.originalName)}<br>마지막 저장 ${new Date(log.updatedAt).toLocaleString('ko-KR')}</p>
       <h4>사용법</h4>
-      <p class="hint">블록에 마우스를 올리면 오른쪽 위에 ↑↓ 이동, 🙈 숨김, ✎ 편집, 🗑 삭제가 나와요.
+      <p class="hint">블록에 마우스를 올리면 오른쪽 위에 <i class="fa-solid fa-arrow-up" aria-hidden="true"></i><i class="fa-solid fa-arrow-down" aria-hidden="true"></i> 이동, <i class="fa-solid fa-eye-slash" aria-hidden="true"></i> 숨김, <i class="fa-solid fa-pen" aria-hidden="true"></i> 편집, <i class="fa-solid fa-trash-can" aria-hidden="true"></i> 삭제가 나와요.
       블록 아래쪽에 마우스를 올리면 <b>분할 · 삽화 · BGM · 대사 추가</b> 버튼이 나와요.
       Ctrl+Z 실행 취소, Ctrl+Y 다시 실행, Ctrl+S 저장.</p>
-      ${sw('confirm', confirmDelete(), '블록 삭제 시 재확인', '🗑로 블록을 지울 때 한 번 더 물어봐요. (실행 취소로 되돌릴 수도 있어요)')}
+      ${sw('confirm', confirmDelete(), '블록 삭제 시 재확인', '<i class="fa-solid fa-trash-can" aria-hidden="true"></i>로 블록을 지울 때 한 번 더 물어봐요. (실행 취소로 되돌릴 수도 있어요)')}
     </section>`;
 
   const refreshPreview = () => { box.querySelector('.card-preview').innerHTML = cardPreviewHtml(); resolvePrivateImages(box.querySelector('.card-preview')); };
@@ -859,7 +859,7 @@ function panelTabs(box) {
     ${chips('showName')}
     <h4>발언자별 통합 <small>같은 사람의 연속 대사를 한 블록처럼</small></h4>${chips('mergeSpeaker')}
     <h4>탭별 통합 <small>같은 탭의 연속 블록을 하나로 이어 줘요</small></h4>${chips('mergeTab')}
-    <div class="row between"><h4>개별 탭 설정</h4><button class="btn small" id="p-random">🎨 무작위 색상 지정</button></div>
+    <div class="row between"><h4>개별 탭 설정</h4><button class="btn small" id="p-random"><i class="fa-solid fa-palette" aria-hidden="true"></i> 무작위 색상 지정</button></div>
     <p class="hint">토글을 끄면 그 탭의 대사가 미리보기·읽기 화면·공유본에서 모두 빠져요(위쪽 "숨긴·끈 것만"을 켜면 다시 볼 수 있어요). <b>Alt+클릭</b>하면 그 탭만 남기고, 다시 Alt+클릭하면 모두 켜져요.</p>
     <div class="tab-list">${log.tabs.map((t, i) => {
       const s = tabSetting(log, t);
@@ -1001,16 +1001,16 @@ function imageRowsHtml(key, refs, counts, { scope, name = '' }) {
         <div class="row"><span class="badge kind-${kind}">${KIND_LABEL[kind]}</span><span class="meta">${counts.get(ref) || 0}번 사용</span></div>
         <div class="meta ellipsis" title="${esc(ref)}">${esc(ref.startsWith(EMBED_PREFIX) ? '파일 안에 든 이미지' : ref)}</div>
         <div class="row">
-          ${kind === 'public' ? '<button class="btn small" data-act="to-private">🔒 비공개로</button>' : ''}
+          ${kind === 'public' ? '<button class="btn small" data-act="to-private"><i class="fa-solid fa-lock" aria-hidden="true"></i> 비공개로</button>' : ''}
           ${kind === 'private' ? '<button class="btn small" data-act="to-public">공개로</button>' : ''}
           ${kind === 'external' ? '<button class="btn small" data-act="retry">다시 가져오기</button>' : ''}
           <label class="btn small">${bad ? '파일로 채우기' : '파일로 교체'}<input type="file" accept="image/*" data-act="file" hidden></label>
           <select data-act="privacy" title="파일로 올릴 때">
             <option value="public"${pref === 'public' ? ' selected' : ''}>공개</option>
-            <option value="private"${pref === 'private' ? ' selected' : ''}>🔒 비공개</option>
+            <option value="private"${pref === 'private' ? ' selected' : ''}>비공개</option>
           </select>
           <button class="btn small" data-act="pick" title="저장소에 있는 이미지 중에서 고르기">저장소에서</button>
-          <button class="btn small danger" data-act="remove" title="${scope === 'standing' ? '이 스탠딩을 대사에서 빼요' : '이 이미지를 로그에서 빼요'}">🗑 지우기</button>
+          <button class="btn small danger" data-act="remove" title="${scope === 'standing' ? '이 스탠딩을 대사에서 빼요' : '이 이미지를 로그에서 빼요'}"><i class="fa-solid fa-trash-can" aria-hidden="true"></i> 지우기</button>
         </div>
         <div class="row"><input type="text" data-act="url-input" placeholder="다른 이미지 주소로 바꾸기"><button class="btn small" data-act="url">적용</button></div>
       </div>
@@ -1042,7 +1042,7 @@ function bindImageRows(box) {
     if (act === 'remove') {
       const msg = t.standing ? `"${t.name}"의 이 스탠딩을 지울까요? 이 스탠딩을 쓰던 대사는 스탠딩 없이 보여요.`
         : '이 이미지를 로그에서 지울까요? 삽화 블록은 지워지고, 본문 그림·대표 이미지·스탠딩 자리는 비워져요.';
-      if (!confirm(`${msg}\n(저장소의 이미지 파일은 그대로 남아요. ↶ 실행 취소로 되돌릴 수 있어요)`)) return;
+      if (!confirm(`${msg}\n(저장소의 이미지 파일은 그대로 남아요. 실행 취소로 되돌릴 수 있어요)`)) return;
       if (t.standing) replaceStanding(t.name, t.ref, '');
       else change(() => removeImage(log, t.ref), { all: true });
       return;
@@ -1102,7 +1102,7 @@ function panelChars(box) {
   scopeRefs.clear();
 
   box.innerHTML = `
-    ${failed ? `<div class="notice">⚠ 보관되지 않은 이미지가 ${failed}개 있어요. 아래 목록에서 <b>⚠ 보관 안 됨</b> 표시가 붙은 이미지를 파일로 채워 주세요.</div>` : ''}
+    ${failed ? `<div class="notice"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> 보관되지 않은 이미지가 ${failed}개 있어요. 아래 목록에서 <b><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> 보관 안 됨</b> 표시가 붙은 이미지를 파일로 채워 주세요.</div>` : ''}
     <h4>나레이션 캐릭터</h4>
     <p class="hint">고른 캐릭터의 대사는 이름·스탠딩 없이 가운데 정렬된 굵은 대사만 보여요. 여러 명을 고를 수 있고, 캐릭터마다 출력 방식을 따로 정할 수 있어요.<br>
     ${isRoll20 ? '<b>Roll20 로그는 메인 탭에서만</b> 나레이션으로 보여요.' : '<b>정보(info) 탭을 뺀 모든 탭</b>에서 나레이션으로 보여요. 정보 탭에서는 보통 대사처럼 보여요.'}</p>
@@ -1114,13 +1114,13 @@ function panelChars(box) {
             <option value="">선택 안 함</option>
             ${names.filter((x) => x === n.name || !narrNames.includes(x)).map((x) => `<option value="${esc(x)}"${x === n.name ? ' selected' : ''}>${esc(x)}</option>`).join('')}
           </select>
-          <button class="btn small ghost" data-n="remove" title="이 나레이션 캐릭터 빼기">✕</button>
+          <button class="btn small ghost" data-n="remove" title="이 나레이션 캐릭터 빼기"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
         </div>
         <div class="row"><span class="meta">출력 디자인</span>
           <div class="seg-btns">${NARR_STYLES.map(([k, l]) => `<button class="${n.style === k ? 'on' : ''}" data-style="${k}">${l}</button>`).join('')}</div></div>
 <label class="check"><input type="checkbox" class="switch" data-n="split"${n.split ? ' checked' : ''}> 나레이션 문단 자동 나누기</label>
       </div>`).join('')}</div>
-    <button class="btn small wide-btn" id="p-addnarr">＋ 나레이션 캐릭터 추가</button>
+    <button class="btn small wide-btn" id="p-addnarr"><i class="fa-solid fa-plus" aria-hidden="true"></i> 나레이션 캐릭터 추가</button>
 
     <h4>잡담 캐릭터</h4>
     <p class="hint">고른 캐릭터의 대사는 어느 탭에 있어도 코코포리아의 <b>other(잡담) 탭</b>에서 한 말과 똑같이 다뤄요.
@@ -1133,25 +1133,25 @@ function panelChars(box) {
           <select data-c="name">
             ${names.filter((x) => x === n || (!chatNames.includes(x) && !narrNames.includes(x))).map((x) => `<option value="${esc(x)}"${x === n ? ' selected' : ''}>${esc(x)}</option>`).join('')}
           </select>
-          <button class="btn small ghost" data-c="remove" title="이 잡담 캐릭터 빼기">✕</button>
+          <button class="btn small ghost" data-c="remove" title="이 잡담 캐릭터 빼기"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
         </div>
       </div>`).join('')}</div>
-    <button class="btn small wide-btn" id="p-addchat">＋ 잡담 캐릭터 추가</button>
+    <button class="btn small wide-btn" id="p-addchat"><i class="fa-solid fa-plus" aria-hidden="true"></i> 잡담 캐릭터 추가</button>
 
     <div class="row between"><h4>캐릭터 목록</h4>
-      <button class="btn small ghost" id="p-sort">⇅ ${charSort === 'appear' ? '등장순' : '이름순'}</button></div>
+      <button class="btn small ghost" id="p-sort"><i class="fa-solid fa-arrow-down-wide-short" aria-hidden="true"></i> ${charSort === 'appear' ? '등장순' : '이름순'}</button></div>
     <p class="hint">토글을 끄면 그 캐릭터의 대사가 미리보기·읽기 화면·공유본에서 모두 빠져요(위쪽 "숨긴·끈 것만"을 켜면 다시 볼 수 있어요). <b>Alt+클릭</b>하면 그 캐릭터만 남기고, 다시 Alt+클릭하면 모두 켜져요.<br>
-    🔒 비공개 이미지는 이 보관함에서만 보이고 공유본에서는 빠져요.</p>
-    <div class="row"><input type="text" id="p-newchar" placeholder="추가할 캐릭터 이름 입력…"><button class="btn small primary" id="p-addchar">＋ 추가</button></div>
+    <i class="fa-solid fa-lock" aria-hidden="true"></i> 비공개 이미지는 이 보관함에서만 보이고 공유본에서는 빠져요.</p>
+    <div class="row"><input type="text" id="p-newchar" placeholder="추가할 캐릭터 이름 입력…"><button class="btn small primary" id="p-addchar"><i class="fa-solid fa-plus" aria-hidden="true"></i> 추가</button></div>
     <div class="char-bulk${pickedChars.size ? ' on' : ''}">
-      <div class="row between"><b>☑ ${pickedChars.size ? `${pickedChars.size}명 선택` : '캐릭터 오른쪽 위 체크칸으로 여러 명을 고를 수 있어요'}</b>
+      <div class="row between"><b><i class="fa-solid fa-square-check" aria-hidden="true"></i> ${pickedChars.size ? `${pickedChars.size}명 선택` : '캐릭터 오른쪽 위 체크칸으로 여러 명을 고를 수 있어요'}</b>
         <span class="row"><button class="btn small ghost" id="cb-all">모두 고르기</button>${pickedChars.size ? '<button class="btn small ghost" id="cb-none">선택 해제</button>' : ''}</span></div>
       ${pickedChars.size ? `<div class="row cb-actions"><span class="meta">고른 캐릭터의 스탠딩 일괄 변경</span>
         <label class="btn small">파일<input type="file" accept="image/*" id="cb-file" hidden></label>
         <button class="btn small" id="cb-url">주소로</button>
         <button class="btn small" id="cb-pick">저장소에서</button>
-        <button class="btn small danger" id="cb-none-av">🚫 스탠딩 없음</button>
-        <button class="btn small" id="cb-restore">↺ 스탠딩 되살리기</button>
+        <button class="btn small danger" id="cb-none-av"><i class="fa-solid fa-ban" aria-hidden="true"></i> 스탠딩 없음</button>
+        <button class="btn small" id="cb-restore"><i class="fa-solid fa-arrow-rotate-left" aria-hidden="true"></i> 스탠딩 되살리기</button>
         <button class="btn small ghost" id="cb-clear" title="공통 스탠딩을 지우고 대사별 스탠딩으로">대사별로</button></div>` : ''}
     </div>
     <div class="speakers">${names.map((name) => {
@@ -1165,7 +1165,7 @@ function panelChars(box) {
           <input type="checkbox" class="switch" data-sp="visible"${visible ? ' checked' : ''} title="출력에 표시 (Alt+클릭: 이 캐릭터만)">
           ${sp.noAvatar ? '<span class="speaker-avatar none" title="스탠딩 없음">없음</span>' : `<img class="speaker-avatar" ${thumb(sp.avatar || df.avatar)} alt="">`}
           <b class="speaker-name">${esc(name)}</b>
-          <button class="icon-btn" data-sp="rename" title="이름 바꾸기 (모든 대사에 적용)">✎</button>
+          <button class="icon-btn" data-sp="rename" title="이름 바꾸기 (모든 대사에 적용)"><i class="fa-solid fa-pen" aria-hidden="true"></i></button>
           ${narrNames.includes(name) ? '<span class="badge">나레이션</span>' : ''}
           ${sp.chat ? '<span class="badge">잡담</span>' : ''}
 <span class="meta">${df.count}개</span>
@@ -1175,8 +1175,8 @@ function panelChars(box) {
           <input type="text" value="${esc(sp.avatar || '')}" placeholder="공통 스탠딩 주소 (비우면 대사별)" title="모든 대사에 같은 스탠딩을 쓸 때만 넣어요" data-sp="avatar">
           <label class="btn small" title="모든 대사에 같은 스탠딩: 파일 올리기">파일<input type="file" accept="image/*" data-sp="file" hidden></label>
           <button class="btn small" data-sp="pick-all" title="저장소에서 고르기">저장소에서</button>
-          ${sp.avatar ? '<button class="btn small danger" data-sp="clear-avatar" title="공통 스탠딩 지우기 (대사별 스탠딩으로 돌아가요)">🗑</button>' : ''}
-          <button class="btn small${sp.noAvatar ? ' primary' : ' danger'}" data-sp="no-avatar" title="${sp.noAvatar ? '다시 스탠딩을 보여 줘요 (지정해 둔 공통·대사별 스탠딩 그대로)' : '이 캐릭터의 모든 대사를 스탠딩 없이 (자리는 비워 두고 이름·대사 위치는 그대로)'}">${sp.noAvatar ? '↺ 스탠딩 되살리기' : '🚫 스탠딩 없음'}</button>
+          ${sp.avatar ? '<button class="btn small danger" data-sp="clear-avatar" title="공통 스탠딩 지우기 (대사별 스탠딩으로 돌아가요)"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>' : ''}
+          <button class="btn small${sp.noAvatar ? ' primary' : ' danger'}" data-sp="no-avatar" title="${sp.noAvatar ? '다시 스탠딩을 보여 줘요 (지정해 둔 공통·대사별 스탠딩 그대로)' : '이 캐릭터의 모든 대사를 스탠딩 없이 (자리는 비워 두고 이름·대사 위치는 그대로)'}">${sp.noAvatar ? '<i class="fa-solid fa-arrow-rotate-left" aria-hidden="true"></i> 스탠딩 되살리기' : '<i class="fa-solid fa-ban" aria-hidden="true"></i> 스탠딩 없음'}</button>
           <button class="btn small ghost" data-sp="reset" title="색·스탠딩 덮어쓰기를 지우고 원래 로그 값으로">기본값</button>
         </div>
         <details class="standings" data-name="${esc(name)}"${openGalleries.has(name) ? ' open' : ''}>
@@ -1354,7 +1354,7 @@ async function pickRepoImage({ fromLog = false } = {}) {
       <div class="seg-btns wide" id="pk-tabs">
         ${sets.log ? `<button class="on" data-t="log">이 로그 (${sets.log.length})</button>` : ''}
         <button${sets.log ? '' : ' class="on"'} data-t="public">공개 (${sets.public.length})</button>
-        <button data-t="private">🔒 비공개 (${sets.private.length})</button></div>
+        <button data-t="private"><i class="fa-solid fa-lock" aria-hidden="true"></i> 비공개 (${sets.private.length})</button></div>
       <div id="pk-body">${grid(sets.log || sets.public)}</div>
       <p class="hint">이미지를 누르고 확인을 눌러 주세요. 방금 올린 이미지가 안 보이면 창을 닫았다가 다시 열어 주세요.</p>`, () => {
       if (!picked) { toast('이미지를 골라 주세요.', true); return false; }
@@ -1398,7 +1398,7 @@ function panelIllust(box) {
     <div class="row"><input type="number" id="p-bw" value="100" min="1" style="width:90px">
       <select id="p-bu"><option value="%">%</option><option value="px">px</option></select>
       <button class="btn small" id="p-bapply">일괄 적용</button></div>
-    <div class="row between"><h4>삽화 목록 <small>${imgs.length}개</small></h4><button class="btn small" id="p-addimg">＋ 맨 끝에 삽화</button></div>
+    <div class="row between"><h4>삽화 목록 <small>${imgs.length}개</small></h4><button class="btn small" id="p-addimg"><i class="fa-solid fa-plus" aria-hidden="true"></i> 맨 끝에 삽화</button></div>
     ${imgs.length ? `<ul class="illust-list">${imgs.map((m) => `
       <li data-id="${m.id}">
         <img ${thumb(m.src)} alt="">
@@ -1407,7 +1407,7 @@ function panelIllust(box) {
           <input type="number" data-w value="${m.width || 100}" min="1" style="width:76px">
           <select data-u><option value="%"${m.unit !== 'px' ? ' selected' : ''}>%</option><option value="px"${m.unit === 'px' ? ' selected' : ''}>px</option></select>
           <button class="btn small" data-go>위치로</button>
-          <button class="btn small danger" data-del title="이 삽화 블록 지우기">🗑</button>
+          <button class="btn small danger" data-del title="이 삽화 블록 지우기"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>
         </div>
       </li>`).join('')}</ul>` : '<p class="hint">아직 삽화가 없어요. 블록 아래쪽에 마우스를 올려 [삽화]를 누르면 넣을 수 있어요.</p>'}`;
   box.querySelector('#p-bapply').onclick = () => {
@@ -1509,8 +1509,8 @@ async function checkFont(el, font) {
   let ok = false;
   try { ok = (await document.fonts.load(`16px "${font}"`, '가나다')).length > 0; } catch { ok = false; }
   el.className = `font-status ${ok ? 'ok' : 'bad'}`;
-  el.innerHTML = ok ? `✅ ${esc(f.label)} 글꼴을 불러왔어요. 대사·이름·주사위 결과 등 로그 안의 모든 글자에 적용돼요.`
-    : `⚠ ${esc(f.label)} 글꼴 파일을 찾지 못했어요. 사이트 저장소의 <b>fonts</b> 폴더에 <b>ChosunilboNM.ttf</b>를 넣어 주세요. 파일이 없으면 기본 글꼴로 보여요.`;
+  el.innerHTML = ok ? `<i class="fa-solid fa-circle-check" aria-hidden="true"></i> ${esc(f.label)} 글꼴을 불러왔어요. 대사·이름·주사위 결과 등 로그 안의 모든 글자에 적용돼요.`
+    : `<i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> ${esc(f.label)} 글꼴 파일을 찾지 못했어요. 사이트 저장소의 <b>fonts</b> 폴더에 <b>ChosunilboNM.ttf</b>를 넣어 주세요. 파일이 없으면 기본 글꼴로 보여요.`;
 }
 function fontControls(d) {
   return `
@@ -1543,8 +1543,8 @@ function panelBulk(box) {
     <div class="row"><select id="b-tab">${log.tabs.map((t) => `<option value="${esc(t)}">${esc(tabSetting(log, t).label)} (${count((m) => m.tab === t)})</option>`).join('')}</select>
       <button class="btn small danger" id="b-deltab">삭제하기</button></div>
 
-    <h4>🙈 숨긴 블록 일괄 삭제</h4>
-    <p class="hint">편집기에서 🙈로 숨긴 메시지를 모두 지워요. 지금 ${myHidden}개 있어요.</p>
+    <h4><i class="fa-solid fa-eye-slash" aria-hidden="true"></i> 숨긴 블록 일괄 삭제</h4>
+    <p class="hint">편집기에서 <i class="fa-solid fa-eye-slash" aria-hidden="true"></i>로 숨긴 메시지를 모두 지워요. 지금 ${myHidden}개 있어요.</p>
     <button class="btn small danger" id="b-delmine" ${myHidden ? '' : 'disabled'}>삭제하기</button>
 
     ${isRoll20 || hiddenCount ? `
@@ -1553,7 +1553,7 @@ function panelBulk(box) {
     <button class="btn small danger" id="b-delhidden" ${hiddenCount ? '' : 'disabled'}>삭제하기</button>` : ''}
 
     <p class="hint">연속된 메시지의 이름·아바타 반복 없애기는 <b>탭</b> 메뉴의 "같은 발언자 통합"에서 정해요.<br>
-    실수로 지웠다면 ↶ 실행 취소로 되돌릴 수 있어요.</p>`;
+    실수로 지웠다면 <i class="fa-solid fa-rotate-left" aria-hidden="true"></i> 실행 취소로 되돌릴 수 있어요.</p>`;
 const delWhere = (fn, what) => {
     const c = count(fn);
     if (c && confirm(`${what} 메시지 ${c}개를 모두 삭제할까요?`)) change(() => { log.messages = log.messages.filter((m) => !(m.kind === 'message' && fn(m))); }, { all: true });
@@ -1565,7 +1565,7 @@ const delWhere = (fn, what) => {
 }
 
 // ================= 이미지 =================
-const KIND_LABEL = { public: '공개', private: '🔒 비공개', external: '⚠ 보관 안 됨', embedded: '⚠ 보관 안 됨' };
+const KIND_LABEL = { public: '공개', private: '<i class="fa-solid fa-lock" aria-hidden="true"></i> 비공개', external: '<i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> 보관 안 됨', embedded: '<i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> 보관 안 됨' };
 
 // 목록 필터에서 정한 이 로그의 룰 색 (0~8)
 const ruleColor = () => (log.campaign ? campaignColors[log.campaign] ?? tagColor(log.campaign) : null);
@@ -1590,7 +1590,7 @@ function panelShare(box) {
   box.innerHTML = `
     <h4>공유 ${log.share ? '<span class="badge share">공유 중</span>' : ''}</h4>
     ${log.share ? `
-      <p class="hint">링크를 가진 사람만 볼 수 있어요. 숨긴 메시지·꺼 둔 탭·🔒 비공개 이미지는 빠져요.
+      <p class="hint">링크를 가진 사람만 볼 수 있어요. 숨긴 메시지·꺼 둔 탭·<i class="fa-solid fa-lock" aria-hidden="true"></i> 비공개 이미지는 빠져요.
       편집 후에는 <b>공유본 갱신</b>을 눌러야 반영돼요. (반영까지 1~2분)</p>
       <div class="row"><input type="text" readonly value="${esc(url)}"><button class="btn small" id="sh-copy">복사</button></div>
       <div class="meta">마지막 갱신: ${new Date(log.share.updatedAt).toLocaleString('ko-KR')}</div>
@@ -1670,7 +1670,7 @@ async function downloadOriginal() {
 }
 
 async function revert() {
-  if (!confirm('편집한 내용을 모두 버리고 원본 파일에서 다시 만들까요?\n(이전 상태는 GitHub 기록에 남아 있고, 저장 전이라면 ↶ 실행 취소로도 되돌릴 수 있어요.)')) return;
+  if (!confirm('편집한 내용을 모두 버리고 원본 파일에서 다시 만들까요?\n(이전 상태는 GitHub 기록에 남아 있고, 저장 전이라면 실행 취소로도 되돌릴 수 있어요.)')) return;
   const ok = await runAndSave('원본으로 되돌리기', async (p) => {
     p('원본 불러오는 중…');
     const { log: fresh, embedded } = parseLogFile(await getOriginal(), log.originalName);

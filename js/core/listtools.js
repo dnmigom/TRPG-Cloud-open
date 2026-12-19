@@ -2,7 +2,7 @@
 //
 // 필터 버튼을 누르면 필터 줄이 열리고, "+ 필터"로 속성(룰·상태…)을 더한다.
 // 속성 칩을 누르면 체크박스 목록이 뜨고, 고른 값과 같은(또는 다른) 것만 남긴다.
-import { esc } from '../parsers/common.js?v=2026.12.18-d';
+import { esc } from '../parsers/common.js?v=2026.12.18-f';
 
 const TAG_COLORS = 9;
 const COLOR_NAMES = ['회색', '갈색', '주황', '노랑', '초록', '파랑', '보라', '분홍', '빨강'];
@@ -74,9 +74,9 @@ export function createListTools(root, cfg) {
       <div class="lt-left">${cfg.extra || ''}</div>
       <div class="lt-tools">
         <input type="search" class="lt-q" placeholder="${esc(cfg.searchPlaceholder || '검색')}">
-        <button type="button" class="lt-btn" data-lt="filter" title="필터">⛛ 필터<span class="lt-count"></span></button>
-        <button type="button" class="lt-btn" data-lt="sort" title="정렬">⇅ 정렬</button>
-        <button type="button" class="lt-btn" data-lt="layout" title="한 줄에 놓을 카드 수·카드 크기">▦ 배치</button>
+        <button type="button" class="lt-btn" data-lt="filter" title="필터"><i class="fa-solid fa-filter" aria-hidden="true"></i> 필터<span class="lt-count"></span></button>
+        <button type="button" class="lt-btn" data-lt="sort" title="정렬"><i class="fa-solid fa-arrow-down-wide-short" aria-hidden="true"></i> 정렬</button>
+        <button type="button" class="lt-btn" data-lt="layout" title="한 줄에 놓을 카드 수·카드 크기"><i class="fa-solid fa-table-cells-large" aria-hidden="true"></i> 배치</button>
       </div>
     </div>
     <div class="lt-filters" hidden></div>`;
@@ -113,11 +113,11 @@ export function createListTools(root, cfg) {
     root.querySelector('.lt-count').textContent = active ? ` ${active}` : '';
     root.querySelector('[data-lt=filter]').classList.toggle('on', st.open || active > 0);
     root.querySelector('[data-lt=sort]').classList.toggle('on', st.sort !== cfg.sorts[0].value);
-    root.querySelector('[data-lt=sort]').innerHTML = `⇅ ${st.sort !== cfg.sorts[0].value ? esc(cfg.sorts.find((s) => s.value === st.sort).label) : '정렬'}`;
+    root.querySelector('[data-lt=sort]').innerHTML = `<i class="fa-solid fa-arrow-down-wide-short" aria-hidden="true"></i> ${st.sort !== cfg.sorts[0].value ? esc(cfg.sorts.find((s) => s.value === st.sort).label) : '정렬'}`;
     row.hidden = !st.open;
     row.innerHTML = `
-      ${st.filters.map((fl, i) => `<button type="button" class="lt-chip${fl.values.length ? ' on' : ''}" data-i="${i}">${chipText(fl)} <span class="lt-caret">▾</span></button>`).join('')}
-      ${st.filters.length < cfg.fields.length ? '<button type="button" class="lt-add" data-lt="add">＋ 필터</button>' : ''}
+      ${st.filters.map((fl, i) => `<button type="button" class="lt-chip${fl.values.length ? ' on' : ''}" data-i="${i}">${chipText(fl)} <span class="lt-caret"><i class="fa-solid fa-caret-down" aria-hidden="true"></i></span></button>`).join('')}
+      ${st.filters.length < cfg.fields.length ? '<button type="button" class="lt-add" data-lt="add"><i class="fa-solid fa-plus" aria-hidden="true"></i> 필터</button>' : ''}
       ${st.filters.length ? '<button type="button" class="lt-reset" data-lt="reset">초기화</button>' : ''}`;
   }
 
@@ -153,20 +153,20 @@ export function createListTools(root, cfg) {
           <option value="is"${fl.not ? '' : ' selected'}>${esc(f.label)} 값과 동일한 데이터</option>
           <option value="not"${fl.not ? ' selected' : ''}>${esc(f.label)} 값과 다른 데이터</option>
         </select>
-        <button type="button" class="lt-edit" title="옵션 순서·색 편집">✎</button>
-        <button type="button" class="lt-del" title="이 필터 지우기">🗑</button>
+        <button type="button" class="lt-edit" title="옵션 순서·색 편집"><i class="fa-solid fa-pen" aria-hidden="true"></i></button>
+        <button type="button" class="lt-del" title="이 필터 지우기"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>
       </div>
       <input type="search" class="lt-pop-q" placeholder="옵션 찾기">
       <div class="lt-opts">${opts.length ? opts.map(({ v, n }) => `
         <label class="lt-opt" data-v="${esc(v)}"${v === '' ? '' : ' draggable="false"'}>
-          <span class="lt-grip" title="끌어서 순서 바꾸기">⠿</span>
+          <span class="lt-grip" title="끌어서 순서 바꾸기"><i class="fa-solid fa-grip-vertical" aria-hidden="true"></i></span>
           <input type="checkbox" value="${esc(v)}"${fl.values.includes(v) ? ' checked' : ''}>
           ${tagHtml(nameOf(f, v), colorOf(f, v))}<span class="lt-n">${n}</span>
           ${v === '' ? '' : `<span class="lt-edit-btns">
-            <button type="button" data-mv="-1" title="위로">↑</button><button type="button" data-mv="1" title="아래로">↓</button>
+            <button type="button" data-mv="-1" title="위로"><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button><button type="button" data-mv="1" title="아래로"><i class="fa-solid fa-arrow-down" aria-hidden="true"></i></button>
             <button type="button" class="lt-dot t${colorOf(f, v)}" data-pal title="색 바꾸기"></button></span>`}
         </label>`).join('') : '<p class="hint">고를 값이 없어요.</p>'}</div>
-      <p class="hint lt-edit-hint">⠿를 끌거나 ↑↓로 순서를, ● 를 눌러 색을 바꿔요. 바꾼 순서·색은 필터와 카드(엔딩 도장 등)에 쓰이고 보관함에 저장돼요.</p>
+      <p class="hint lt-edit-hint"><i class="fa-solid fa-grip-vertical" aria-hidden="true"></i>를 끌거나 <i class="fa-solid fa-arrow-up" aria-hidden="true"></i><i class="fa-solid fa-arrow-down" aria-hidden="true"></i>로 순서를, <i class="fa-solid fa-circle" aria-hidden="true"></i> 를 눌러 색을 바꿔요. 바꾼 순서·색은 필터와 카드(엔딩 도장 등)에 쓰이고 보관함에 저장돼요.</p>
       <div class="lt-pop-foot"><button type="button" class="btn small ghost" data-a="all">모두 선택</button><button type="button" class="btn small ghost" data-a="none">모두 해제</button></div>`, 'lt-chip-pop');
     const pq = pop.querySelector('.lt-pop-q');
     pq.focus();
@@ -242,7 +242,7 @@ export function createListTools(root, cfg) {
   function openSort(anchor) {
     const { pop, close } = popover(anchor, `
       <div class="lt-pop-title">정렬 기준</div>
-      <div class="lt-menu">${cfg.sorts.map((s) => `<button type="button" data-s="${s.value}" class="${s.value === st.sort ? 'on' : ''}">${s.value === st.sort ? '✓' : '　'} ${esc(s.label)}</button>`).join('')}</div>`);
+      <div class="lt-menu">${cfg.sorts.map((s) => `<button type="button" data-s="${s.value}" class="${s.value === st.sort ? 'on' : ''}">${s.value === st.sort ? '<i class="fa-solid fa-check" aria-hidden="true"></i>' : '　'} ${esc(s.label)}</button>`).join('')}</div>`);
     pop.addEventListener('click', (e) => {
       const s = e.target.closest('[data-s]')?.dataset.s;
       if (!s) return;

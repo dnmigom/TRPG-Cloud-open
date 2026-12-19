@@ -1,8 +1,8 @@
 // 로그를 화면에 그린다 (읽기 화면 · 편집 화면 · 미리보기 공용)
-import { esc } from '../parsers/common.js?v=2026.12.18-d';
-import { PRIVATE_PREFIX, EMBED_PREFIX } from './images.js?v=2026.12.18-d';
-import { LOCK_SRC, MISSING_SRC, resolvePrivateImages } from './private-images.js?v=2026.12.18-d';
-import { tabSetting, TAB_TYPES, speakerVisible, FONTS, STATUSES, msgTabType, tabKey, effTab } from './model.js?v=2026.12.18-d';
+import { esc } from '../parsers/common.js?v=2026.12.18-f';
+import { PRIVATE_PREFIX, EMBED_PREFIX } from './images.js?v=2026.12.18-f';
+import { LOCK_SRC, MISSING_SRC, resolvePrivateImages } from './private-images.js?v=2026.12.18-f';
+import { tabSetting, TAB_TYPES, speakerVisible, FONTS, STATUSES, msgTabType, tabKey, effTab } from './model.js?v=2026.12.18-f';
 
 export { esc };
 
@@ -248,7 +248,7 @@ function blockHtml(log, d, opts) {
     const w = m.width ? `width:${Number(m.width)}${m.unit === 'px' ? 'px' : '%'}` : 'width:100%';
     return `<figure class="blk-image"><img ${imgSrcAttrs(m.src, opts.embedded)} alt="" loading="lazy" style="${w}"></figure>`;
   }
-  if (m.kind === 'bgm') return `<div class="blk-bgm"><button type="button" class="bgm-btn" data-bgm="${esc(m.url)}">▶ ${esc(m.title || 'BGM')}</button></div>`;
+  if (m.kind === 'bgm') return `<div class="blk-bgm"><button type="button" class="bgm-btn" data-bgm="${esc(m.url)}"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i> ${esc(m.title || 'BGM')}</button></div>`;
   return messageHtml(log, d, opts);
 }
 
@@ -259,12 +259,12 @@ export function renderBlock(log, d, opts = {}) {
   const sel = opts.selected;
   let tools = '';
   if (edit) {
-    const hideBtn = m.kind === 'message' ? `<button data-act="hide" title="${m.hidden ? '다시 보이기' : '숨기기'}">${m.hidden ? '👁' : '🙈'}</button>` : '';
+    const hideBtn = m.kind === 'message' ? `<button data-act="hide" title="${m.hidden ? '다시 보이기' : '숨기기'}">${m.hidden ? '<i class="fa-solid fa-eye" aria-hidden="true"></i>' : '<i class="fa-solid fa-eye-slash" aria-hidden="true"></i>'}</button>` : '';
     tools = `<div class="blk-tools">
         <span class="blk-no">#${m.id}</span>
-        ${m.section ? '' : '<button data-act="split" title="이 블록부터 새 섹션 (목차에 추가)">§</button>'}
-        <button data-act="up" title="위로">↑</button><button data-act="down" title="아래로">↓</button>
-        ${hideBtn}<button data-act="edit" title="편집">✎</button><button data-act="del" title="삭제">🗑</button>
+        ${m.section ? '' : '<button data-act="split" title="이 블록부터 새 섹션 (목차에 추가)"><i class="fa-solid fa-bookmark" aria-hidden="true"></i></button>'}
+        <button data-act="up" title="위로"><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button><button data-act="down" title="아래로"><i class="fa-solid fa-arrow-down" aria-hidden="true"></i></button>
+        ${hideBtn}<button data-act="edit" title="편집"><i class="fa-solid fa-pen" aria-hidden="true"></i></button><button data-act="del" title="삭제"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>
       </div>`;
     tools += `<div class="blk-insert">
         <button data-ins="section">분할</button><button data-ins="image">삽화</button>
@@ -275,8 +275,8 @@ export function renderBlock(log, d, opts = {}) {
   const cls = ['blk', `kind-${m.kind}`, d.cont && 'cont', d.joinPrev && 'join-prev', d.tabBreak && 'tab-break', sel?.has(m.id) && 'selected'].filter(Boolean).join(' ');
   // 섹션의 첫 블록: 편집기에서만 오른쪽에 태그 (읽기 화면에서는 보이지 않고 목차로만 쓰여요)
   const secTag = edit && m.section ? `<div class="sec-tag" title="여기서부터 새 섹션">
-      <span class="sec-no">§${opts.sectionNo?.get(m.id) || ''}</span><span class="sec-title">${esc(m.section)}</span>
-      <button data-act="sec-edit" title="섹션 제목 바꾸기">✎</button><button data-act="sec-del" title="분할 없애기">✕</button></div>` : '';
+      <span class="sec-no"><i class="fa-solid fa-bookmark" aria-hidden="true"></i>${opts.sectionNo?.get(m.id) || ''}</span><span class="sec-title">${esc(m.section)}</span>
+      <button data-act="sec-edit" title="섹션 제목 바꾸기"><i class="fa-solid fa-pen" aria-hidden="true"></i></button><button data-act="sec-del" title="분할 없애기"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>` : '';
   return `<div class="${cls}${m.section ? ' sec-start' : ''}" data-id="${m.id}"${m.section ? ` id="sec-${m.id}"` : ''}>${check}${secTag}${blockHtml(log, d, opts)}${tools}</div>`;
 }
 
@@ -337,7 +337,7 @@ export function setupBgmPlayer(root) {
       player.className = 'bgm-player';
       document.body.appendChild(player);
     }
-    player.innerHTML = `<div class="bgm-bar"><span>♪ ${esc(btn.textContent.replace(/^▶\s*/, ''))}</span><button type="button" title="닫기">✕</button></div>
+    player.innerHTML = `<div class="bgm-bar"><span><i class="fa-solid fa-music" aria-hidden="true"></i> ${esc(btn.textContent.trim())}</span><button type="button" title="닫기"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
       <iframe src="https://www.youtube.com/embed/${id}?autoplay=1&loop=1&playlist=${id}" allow="autoplay; encrypted-media" title="BGM"></iframe>`;
     player.querySelector('button').onclick = () => player.remove();
   });
@@ -358,6 +358,6 @@ export function infoHtml(info) {
   if (info.gm) parts.push(`<span><b>GM</b> ${esc(info.gm)}</span>`);
   if (info.pl) parts.push(`<span><b>PL</b> ${esc(info.pl)}</span>`);
   const dr = dateRange(info.startDate, info.endDate);
-  if (dr) parts.push(`<span>📅 ${esc(dr)}</span>`);
+  if (dr) parts.push(`<span><i class="fa-solid fa-calendar" aria-hidden="true"></i> ${esc(dr)}</span>`);
   return parts.join('');
 }

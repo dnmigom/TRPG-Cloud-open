@@ -1,13 +1,13 @@
 // 공통 화면: 머리글, 테마, 토큰 설정, 알림, 진행 표시
-import { CONFIG } from '../../config.js?v=2026.12.18-d';
-import { getToken, setToken, checkRepos } from './github.js?v=2026.12.18-d';
-import { esc } from '../parsers/common.js?v=2026.12.18-d';
-import { MISSING_SRC } from './private-images.js?v=2026.12.18-d';
+import { CONFIG } from '../../config.js?v=2026.12.18-f';
+import { getToken, setToken, checkRepos } from './github.js?v=2026.12.18-f';
+import { esc } from '../parsers/common.js?v=2026.12.18-f';
+import { MISSING_SRC } from './private-images.js?v=2026.12.18-f';
 
 export const $ = (sel, root = document) => root.querySelector(sel);
 
 // 사이트 버전: 고친 파일이 제대로 올라갔는지 확인할 때 (머리글 오른쪽 끝에 보여요)
-export const APP_VERSION = '2026.12.18-d';
+export const APP_VERSION = '2026.12.18-f';
 const THEME_KEY = 'trpg-log:theme';
 
 export function getTheme() {
@@ -50,7 +50,7 @@ export function setupPage(active, { minimal = false } = {}) {
     <div id="busy" class="busy" hidden><div class="busy-box"><div class="spinner"></div><div id="busy-label">처리 중…</div></div></div>`);
 
   const themeBtn = $('#btn-theme');
-  const themeLabel = () => { themeBtn.textContent = getTheme() === 'dark' ? '☀ 밝게' : '☾ 어둡게'; };
+  const themeLabel = () => { themeBtn.innerHTML = getTheme() === 'dark' ? '<i class="fa-solid fa-sun" aria-hidden="true"></i> 밝게' : '<i class="fa-solid fa-moon" aria-hidden="true"></i> 어둡게'; };
   themeLabel();
   themeBtn.addEventListener('click', () => { setTheme(getTheme() === 'dark' ? 'light' : 'dark'); themeLabel(); });
 
@@ -67,7 +67,7 @@ export function setupPage(active, { minimal = false } = {}) {
   if (minimal) return;
 
   const btn = $('#btn-settings');
-  const refresh = () => { btn.textContent = getToken() ? '⚙ 연결됨' : '⚙ 연결하기'; };
+  const refresh = () => { btn.innerHTML = getToken() ? '<i class="fa-solid fa-gear" aria-hidden="true"></i> 연결됨' : '<i class="fa-solid fa-gear" aria-hidden="true"></i> 연결하기'; };
   refresh();
   btn.addEventListener('click', () => { $('#token-input').value = getToken(); $('#dlg-settings').showModal(); });
   $('#btn-token-save').addEventListener('click', () => { setToken($('#token-input').value); refresh(); toast('저장했어요. 새로고침하면 반영돼요.'); });
@@ -77,7 +77,7 @@ export function setupPage(active, { minimal = false } = {}) {
     const ul = $('#check-results');
     ul.innerHTML = '<li>확인 중…</li>';
     const results = await checkRepos();
-    ul.innerHTML = results.map((r) => `<li class="${r.ok ? 'ok' : 'bad'}">${r.ok ? '✅' : '❌'} ${esc(r.label)} (${esc(r.repo)}): ${esc(r.note)}</li>`).join('');
+    ul.innerHTML = results.map((r) => `<li class="${r.ok ? 'ok' : 'bad'}">${r.ok ? '<i class="fa-solid fa-circle-check" aria-hidden="true"></i>' : '<i class="fa-solid fa-circle-xmark" aria-hidden="true"></i>'} ${esc(r.label)} (${esc(r.repo)}): ${esc(r.note)}</li>`).join('');
   });
 }
 
@@ -129,7 +129,7 @@ export function openSheet(title, { onClose } = {}) {
   ov.className = 'sheet-overlay';
   ov.innerHTML = `
     <div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(title)}">
-      <div class="sheet-head"><h2>${esc(title)}</h2><button type="button" class="btn ghost sheet-close" title="닫기 (Esc)">✕</button></div>
+      <div class="sheet-head"><h2>${esc(title)}</h2><button type="button" class="btn ghost sheet-close" title="닫기 (Esc)"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
       <div class="sheet-body"></div>
     </div>`;
   document.body.appendChild(ov);

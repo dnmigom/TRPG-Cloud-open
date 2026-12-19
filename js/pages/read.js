@@ -1,15 +1,15 @@
 // 읽기 화면: read.html?id=… (내 보관함) 또는 read.html?share=…#k=… (공유 링크)
-import { CONFIG } from '../../config.js?v=2026.12.18-d';
-import { loadLog, loadSettings } from '../core/store.js?v=2026.12.18-d';
-import { loadShared } from '../core/share.js?v=2026.12.18-d';
-import { tabSetting, effTab, sortTabs } from '../core/model.js?v=2026.12.18-d';
-import { tagColor } from '../core/listtools.js?v=2026.12.18-d';
-import { STAMP_COLORS as RULE_COLORS } from '../core/cover.js?v=2026.12.18-d';
+import { CONFIG } from '../../config.js?v=2026.12.18-f';
+import { loadLog, loadSettings } from '../core/store.js?v=2026.12.18-f';
+import { loadShared } from '../core/share.js?v=2026.12.18-f';
+import { tabSetting, effTab, sortTabs } from '../core/model.js?v=2026.12.18-f';
+import { tagColor } from '../core/listtools.js?v=2026.12.18-f';
+import { STAMP_COLORS as RULE_COLORS } from '../core/cover.js?v=2026.12.18-f';
 import {
   renderBlock, renderList, decorate, applyDesign, setLogFont, visibleBlocks, setupBgmPlayer, statusBadge, infoHtml, imgSrcAttrs, esc,
-} from '../core/render.js?v=2026.12.18-d';
-import { resolvePrivateImages } from '../core/private-images.js?v=2026.12.18-d';
-import { $, setupPage, getTheme, params } from '../core/ui.js?v=2026.12.18-d';
+} from '../core/render.js?v=2026.12.18-f';
+import { resolvePrivateImages } from '../core/private-images.js?v=2026.12.18-f';
+import { $, setupPage, getTheme, params } from '../core/ui.js?v=2026.12.18-f';
 
 const shareId = params.get('share');
 const id = params.get('id');
@@ -91,16 +91,16 @@ function layout() {
           <button class="btn small" id="font-reset" title="원래 크기">가</button>
           <button class="btn small" id="font-up" title="크게">가+</button>
           <span class="meta" id="font-v"></span>
-          ${shareId ? '' : `<a class="btn small" href="edit.html?id=${encodeURIComponent(id)}">✏ 편집</a>`}
+          ${shareId ? '' : `<a class="btn small" href="edit.html?id=${encodeURIComponent(id)}"><i class="fa-solid fa-pen" aria-hidden="true"></i> 편집</a>`}
         </div>
       </div>
     </section>
     <section class="card log-card"><div id="messages" class="messages"></div></section>
     ${sections.length ? `<nav class="toc" aria-label="목차">
-      <button type="button" class="btn toc-btn" title="목차" aria-expanded="false">☰ 목차</button>
+      <button type="button" class="btn toc-btn" title="목차" aria-expanded="false"><i class="fa-solid fa-bars" aria-hidden="true"></i> 목차</button>
       <ol class="toc-list">${sections.map((s, i) => `<li><a href="#sec-${s.id}" data-sec="${s.id}" title="${esc(s.section)}">
         <span class="toc-no">${i + 1}</span><span class="toc-title">${esc(s.section)}</span></a></li>`).join('')}</ol></nav>` : ''}
-    <button id="to-top" class="btn to-top" title="맨 위로">↑</button>`;
+    <button id="to-top" class="btn to-top" title="맨 위로"><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button>`;
   resolvePrivateImages(app.querySelector('.reader-head'));
   if (app.querySelector('.reader-cover-top')) resolvePrivateImages(app.querySelector('.reader-cover-top'));
 

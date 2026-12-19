@@ -562,7 +562,7 @@ mark.fr-hit.cur { background: #ff9f1c; color: #000; box-shadow: 0 0 0 2px #ff9f1
 .cp-sw:hover { transform: scale(1.12); }
 /* 선택한 색: 바깥 고리 + 체크 표시로 눈에 띄게 */
 .cp-sw.on { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--text); transform: scale(1.12); }
-.cp-sw.on::after { content: "✓"; position: absolute; inset: 0; display: grid; place-items: center; font-size: 13px; font-weight: 900; color: #fff; text-shadow: 0 0 2px #000, 0 0 2px #000; }
+.cp-sw.on::after { content: "\f00c"; font-family: "Font Awesome 7 Free"; position: absolute; inset: 0; display: grid; place-items: center; font-size: 12px; font-weight: 900; color: #fff; text-shadow: 0 0 2px #000, 0 0 2px #000; }
 .cp-foot { display: flex; justify-content: flex-end; gap: 6px; }
 
 /* 로그 올리기: 카드 정보 미리 적기 */
@@ -982,3 +982,9 @@ html.sheet-open { overflow: hidden; }
 .char-bulk .cb-actions { flex-wrap: wrap; gap: 4px; align-items: center; }
 /* 기타 탭: 일괄 편집 아래에 공유·원본·삭제 */
 .etc-share { margin-top: 18px; padding-top: 6px; border-top: 1px solid var(--line); }
+
+/* Font Awesome 아이콘: 글자와 나란히, 버튼 안에서 살짝 간격 */
+/* pointer-events: 아이콘을 눌러도 버튼을 누른 것으로 처리 (e.target이 버튼이 되도록) */
+.fa-solid { line-height: 1; vertical-align: -0.08em; pointer-events: none; }
+.btn .fa-solid + *, .lt-btn .fa-solid { margin-right: 1px; }
+.icon-btn .fa-solid, .blk-tools .fa-solid { font-size: .95em; }
