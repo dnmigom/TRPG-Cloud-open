@@ -169,6 +169,15 @@ export function normalizeLog(log) {
     for (const m of log.messages) if (isEmptyMessage(m)) m.hidden = true;
   }
   log.emptyHideV1 = true;
+  // 화면에 "<br>" 글자가 그대로 보이던 문제: 글자로 저장된 줄바꿈 태그를 실제 줄바꿈으로
+  if (!log.brFixV1) {
+    const lit = /&(?:amp;)*lt;br\s*\/?&(?:amp;)*gt;/gi;
+    for (const m of log.messages) {
+      if (typeof m.text === 'string') m.text = m.text.replace(lit, '<br>');
+      if (typeof m.roll?.result === 'string') m.roll.result = m.roll.result.replace(lit, '\n').replace(/<br\s*\/?>/gi, '\n');
+    }
+  }
+  log.brFixV1 = true;
   log.design = { ...defaultDesign(log.source), ...log.design };
   log.design.r20Vars = { ...R20_THEME_VARS, ...(log.design.r20Vars || {}) };
   log.design.grayChat = true;   // 잡담 회색 통일은 항상 켜 둠 (끄는 버튼 없음)

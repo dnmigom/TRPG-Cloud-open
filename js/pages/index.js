@@ -1,15 +1,15 @@
 // 목록 화면: 카드 (포스터형 / 티켓형)
-import { CONFIG } from '../../config.js?v=2026.12.18-f';
-import { getToken } from '../core/github.js?v=2026.12.18-f';
-import { loadIndex } from '../core/store.js?v=2026.12.18-f';
-import { STATUSES } from '../core/model.js?v=2026.12.18-f';
-import { esc, statusBadge, dateRange, imgSrcAttrs } from '../core/render.js?v=2026.12.18-f';
-import { resolvePrivateImages } from '../core/private-images.js?v=2026.12.18-f';
-import { $, setupPage, openSheet, params, toast } from '../core/ui.js?v=2026.12.18-f';
-import { createListTools } from '../core/listtools.js?v=2026.12.18-f';
-import { STAMP_COLORS as RULE_COLORS } from '../core/cover.js?v=2026.12.18-f';
-import { loadSettings, saveSettings } from '../core/store.js?v=2026.12.18-f';
-import { mountUpload } from './upload-view.js?v=2026.12.18-f';
+import { CONFIG } from '../../config.js?v=2026.12.19-a';
+import { getToken } from '../core/github.js?v=2026.12.19-a';
+import { loadIndex } from '../core/store.js?v=2026.12.19-a';
+import { STATUSES } from '../core/model.js?v=2026.12.19-a';
+import { esc, statusBadge, dateRange, imgSrcAttrs } from '../core/render.js?v=2026.12.19-a';
+import { resolvePrivateImages } from '../core/private-images.js?v=2026.12.19-a';
+import { $, setupPage, openSheet, params, toast } from '../core/ui.js?v=2026.12.19-a';
+import { createListTools } from '../core/listtools.js?v=2026.12.19-a';
+import { STAMP_COLORS as RULE_COLORS } from '../core/cover.js?v=2026.12.19-a';
+import { loadSettings, saveSettings } from '../core/store.js?v=2026.12.19-a';
+import { mountUpload } from './upload-view.js?v=2026.12.19-a';
 
 setupPage('list');
 document.title = CONFIG.SITE_TITLE;
@@ -156,8 +156,8 @@ async function load() {
     ],
     sorts: [
       { value: 'added', label: '올린 순서 (최근 먼저)', fn: (x, y) => (y.createdAt || '').localeCompare(x.createdAt || '') },
-      { value: 'end-desc', label: '엔딩 날짜 ↓ 최근 먼저', fn: byEnd(-1) },
-      { value: 'end-asc', label: '엔딩 날짜 ↑ 오래된 먼저', fn: byEnd(1) },
+      { value: 'end-desc', label: '엔딩 날짜 (최근 먼저)', fn: byEnd(-1) },
+      { value: 'end-asc', label: '엔딩 날짜 (오래된 먼저)', fn: byEnd(1) },
       { value: 'title', label: '제목 가나다순', fn: (x, y) => (x.title || '').localeCompare(y.title || '', 'ko', { numeric: true }) },
       { value: 'updated', label: '최근 고친 순', fn: (x, y) => (y.updatedAt || '').localeCompare(x.updatedAt || '') },
     ],

@@ -683,6 +683,8 @@ html.sheet-open { overflow: hidden; }
 /* 로그 글꼴: 고른 글꼴을 대사·이름·주사위·표 등 로그 안의 모든 글자에 적용 (원본 HTML에 글꼴이 박혀 있어도) */
 .log-font, .log-font * { font-family: var(--log-font) !important; }
 .log-font code, .log-font pre, .log-font kbd { font-family: ui-monospace, monospace !important; }
+/* 로그 글꼴을 골라도 아이콘은 Font Awesome 글꼴로 (안 그러면 네모로 깨지거나 안 보여요) */
+.log-font .fa, .log-font .fa-solid, .log-font .fa-regular, .log-font .fa-brands { font-family: var(--_fa-family, "Font Awesome 7 Free") !important; }
 
 /* 대사 편집 대화상자 */
 .wide-input { display: grid; gap: 4px; }
@@ -811,6 +813,10 @@ html.sheet-open { overflow: hidden; }
 .reader-cover-top { margin: 0 0 16px; display: grid; place-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
 .reader-cover-top img { display: block; max-width: 100%; max-height: 78vh; width: auto; height: auto; object-fit: contain; }
 .reader-cover-top.land img { width: 100%; max-height: 82vh; }
+/* 읽기 화면 대표 이미지: 출처를 이미지 왼쪽 아래에 */
+.reader-cover-top .cover-wrap { position: relative; display: block; max-width: 100%; line-height: 0; }
+.reader-cover-top.land .cover-wrap { width: 100%; }
+.reader-cover-top .cover-credit { left: 10px; bottom: 9px; font-size: 12px; line-height: 1.4; padding: 2px 7px; }
 .rule-tag { font-weight: 700; font-size: 12px; }
 /* 읽기 화면 탭 필터: 탭 메뉴에서 정한 탭 색으로 */
 .chip-check.tinted span { border-color: color-mix(in srgb, var(--chip-c) 55%, var(--line)); color: var(--muted); }

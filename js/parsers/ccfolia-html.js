@@ -7,8 +7,8 @@
 //   </span>
 // </p>
 // 본문의 줄바꿈은 <br>이 아니라 실제 줄바꿈 문자로 들어 있다.
-import { textToHtml, styleColor, classifyRoll, decodeEntities } from './common.js?v=2026.12.18-f';
-import { EMBED_PREFIX } from './ccfolia-json.js?v=2026.12.18-f';
+import { textToHtml, styleColor, classifyRoll, decodeEntities, brToNewline, textWithBreaks } from './common.js?v=2026.12.19-a';
+import { EMBED_PREFIX } from './ccfolia-json.js?v=2026.12.19-a';
 
 export function isCcfoliaHtml(doc) {
   if (isCcfoliaHtmlV2(doc)) return true;
@@ -25,7 +25,7 @@ const ROLL_RE = /^([^\n]*?\S) +(\([^\n]*?\) *＞[\s\S]*)$/;   // 일반 굴림
 export function splitRoll(text) {
   const m = text.match(MULTI_RE) || text.match(ROLL_RE);
   if (!m) return { body: text, roll: null };
-  return { body: m[1].trim(), roll: { result: decodeEntities(m[2]).trim(), secret: false, ...classifyRoll(decodeEntities(m[2])) } };
+  return { body: m[1].trim(), roll: { result: brToNewline(m[2]).trim(), secret: false, ...classifyRoll(decodeEntities(m[2])) } };
 }
 
 export function parseCcfoliaHtml(doc) {
@@ -36,7 +36,7 @@ export function parseCcfoliaHtml(doc) {
     if (spans.length < 3) return;
     const tab = spans[0].textContent.trim().replace(/^\[|\]$/g, '').trim();
     const name = decodeEntities(spans[1].textContent).trim();
-    const raw = spans.slice(2).map((s) => s.textContent).join('\n')
+    const raw = spans.slice(2).map((s) => textWithBreaks(s)).join('\n')
       .replace(/^\s*\n/, '').replace(/^[ \t]+/, '').replace(/\s+$/, '');
     if (!raw && !name) return;
     const { body, roll } = splitRoll(raw);
@@ -93,7 +93,7 @@ export function parseCcfoliaHtmlV2(doc) {
   const messages = [];
   doc.querySelectorAll('article.message').forEach((art) => {
     const textEl = art.querySelector('.message-text');
-    const raw = (textEl?.textContent || '').replace(/\s+$/, '');
+    const raw = textWithBreaks(textEl).replace(/\s+$/, '');
     const label = (art.querySelector('.channel-name')?.textContent || '').trim().replace(/^\[|\]$/g, '').trim();
     const ch = art.dataset.channel || '';
     // 기본 탭(main·info·other)은 코코포리아 JSON과 같은 이름으로, 직접 만든 탭은 화면에 보이던 이름으로
@@ -115,7 +115,7 @@ export function parseCcfoliaHtmlV2(doc) {
     const rollEl = art.querySelector('.roll-result');
     let roll = null;
     if (rollEl) {
-      const result = decodeEntities(rollEl.textContent).trim();
+      const result = brToNewline(textWithBreaks(rollEl)).trim();
       const c = rollEl.classList;
       const guess = classifyRoll(result);
       roll = {

@@ -1,14 +1,14 @@
 // 이미지: 올린 이미지 전부 보기 + "이미지 올리기" 창 (imgBB 대신 쓰는 곳)
 //   공개 이미지 = 공개 이미지 저장소의 images/ (CDN 주소로 어디든 붙여 넣기)
 //   비공개 이미지 = 비공개 데이터 저장소의 images/ (로그 안에서만 보임)
-import { CONFIG } from '../../config.js?v=2026.12.18-f';
-import { getToken, listFiles, cdnUrl, REPO, readJSON, commitFiles, readBytes, isPublicImageUrl } from '../core/github.js?v=2026.12.18-f';
-import { loadIndex, loadLog, saveLog } from '../core/store.js?v=2026.12.18-f';
-import { uploadFiles, PRIVATE_PREFIX, collectImageRefs, remapRef } from '../core/images.js?v=2026.12.18-f';
-import { esc, imgSrcAttrs } from '../core/render.js?v=2026.12.18-f';
-import { resolvePrivateImages } from '../core/private-images.js?v=2026.12.18-f';
-import { createListTools } from '../core/listtools.js?v=2026.12.18-f';
-import { $, setupPage, toast, busy, copyText, openSheet } from '../core/ui.js?v=2026.12.18-f';
+import { CONFIG } from '../../config.js?v=2026.12.19-a';
+import { getToken, listFiles, cdnUrl, REPO, readJSON, commitFiles, readBytes, isPublicImageUrl } from '../core/github.js?v=2026.12.19-a';
+import { loadIndex, loadLog, saveLog } from '../core/store.js?v=2026.12.19-a';
+import { uploadFiles, PRIVATE_PREFIX, collectImageRefs, remapRef } from '../core/images.js?v=2026.12.19-a';
+import { esc, imgSrcAttrs } from '../core/render.js?v=2026.12.19-a';
+import { resolvePrivateImages } from '../core/private-images.js?v=2026.12.19-a';
+import { createListTools } from '../core/listtools.js?v=2026.12.19-a';
+import { $, setupPage, toast, busy, copyText, openSheet } from '../core/ui.js?v=2026.12.19-a';
 
 setupPage('images');
 document.title = `이미지 · ${CONFIG.SITE_TITLE}`;

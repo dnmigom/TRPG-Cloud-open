@@ -2,7 +2,7 @@
 // { messages: [{ name, color, text, type, extend: { roll: {...} }, channel, channelName,
 //                createdAt, iconImage }], images: { 해시: "data:image/png;base64,..." } }
 // 아이콘은 iconImage(해시) → images[해시] 로 연결된다.
-import { textToHtml, decodeEntities } from './common.js?v=2026.12.18-f';
+import { textToHtml, decodeEntities, brToNewline } from './common.js?v=2026.12.19-a';
 
 export const EMBED_PREFIX = 'ccfolia-img:';
 
@@ -28,7 +28,7 @@ export function parseCcfoliaJson(data) {
   const messages = data.messages.filter(Boolean).map((m) => {
     const r = m.extend?.roll;
     const roll = r ? {
-      result: decodeEntities(String(r.result ?? '')).trim(),
+      result: brToNewline(String(r.result ?? '')).trim(),
       secret: !!r.secret,
       success: !!r.success,
       failure: !!r.failure,

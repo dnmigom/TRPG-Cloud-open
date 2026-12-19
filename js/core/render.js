@@ -1,8 +1,8 @@
 // 로그를 화면에 그린다 (읽기 화면 · 편집 화면 · 미리보기 공용)
-import { esc } from '../parsers/common.js?v=2026.12.18-f';
-import { PRIVATE_PREFIX, EMBED_PREFIX } from './images.js?v=2026.12.18-f';
-import { LOCK_SRC, MISSING_SRC, resolvePrivateImages } from './private-images.js?v=2026.12.18-f';
-import { tabSetting, TAB_TYPES, speakerVisible, FONTS, STATUSES, msgTabType, tabKey, effTab } from './model.js?v=2026.12.18-f';
+import { esc } from '../parsers/common.js?v=2026.12.19-a';
+import { PRIVATE_PREFIX, EMBED_PREFIX } from './images.js?v=2026.12.19-a';
+import { LOCK_SRC, MISSING_SRC, resolvePrivateImages } from './private-images.js?v=2026.12.19-a';
+import { tabSetting, TAB_TYPES, speakerVisible, FONTS, STATUSES, msgTabType, tabKey, effTab } from './model.js?v=2026.12.19-a';
 
 export { esc };
 
@@ -49,6 +49,8 @@ export function imgSrcAttrs(ref, embedded) {
   if (ref.startsWith(EMBED_PREFIX)) return `src="${esc(embedded?.[ref.slice(EMBED_PREFIX.length)] || MISSING_SRC)}"`;
   return `src="${esc(ref)}"`;
 }
+// 주사위 결과 글자 → HTML (줄바꿈 문자와 글자로 들어온 <br>을 모두 줄바꿈으로)
+const rollText = (s) => esc(String(s ?? '').replace(/<br\s*\/?>/gi, '\n')).replace(/\r?\n/g, '<br>');
 export function displayText(html, embedded) {
   return (html || '').replace(/<img\b([^>]*?)\ssrc="(private:|ccfolia-img:)([^"]*)"/g, (all, pre, kind, rest) =>
     `<img${pre} ${imgSrcAttrs(kind + rest.replace(/&amp;/g, '&'), embedded)}`);
@@ -186,7 +188,7 @@ function systemHtml(log, m, theme) {
     const c = nameColor(log, name.replace(/&amp;/g, '&'));
     return `<span class="sys-name">[ <b${c ? ` style="color:${readableColor(c, theme)}"` : ''}>${name}</b> ]</span>`;
   });
-  return `<article class="msg type-system sys${isOff(log, m) ? ' is-hidden' : ''}"><div class="sys-card">${text}${m.roll ? ` <span class="sys-roll">${esc(m.roll.result)}</span>` : ''}</div></article>`;
+  return `<article class="msg type-system sys${isOff(log, m) ? ' is-hidden' : ''}"><div class="sys-card">${text}${m.roll ? ` <span class="sys-roll">${rollText(m.roll.result)}</span>` : ''}</div></article>`;
 }
 
 function timeText(m) {
@@ -201,7 +203,7 @@ function rollHtml(roll, color) {
   const cls = roll.critical ? 'crit' : roll.fumble ? 'fumble' : roll.success ? 'success' : roll.failure ? 'failure' : '';
   // 명령어 태그는 대사 아래 별도의 줄로
   return `<div class="roll ${cls}"${color ? ` style="--roll-c:${color}"` : ''}>${roll.secret ? '<span class="roll-secret">비밀</span>' : ''}`
-    + `<span class="roll-result">${esc(roll.result).replace(/\n/g, '<br>')}</span></div>`;
+    + `<span class="roll-result">${rollText(roll.result)}</span></div>`;
 }
 
 function messageHtml(log, d, { theme, embedded }) {

@@ -1,32 +1,32 @@
 // 편집 화면
 //  - 코코포리아 로그: 블록 편집 (분할·삽화·BGM·대사 추가, 탭/캐릭터/삽화/디자인 설정, 블록 선택 모드)
 //  - Roll20 로그: 메시지 편집 (추가·편집·삭제, 일괄 편집, 디자인 옵션)
-import { CONFIG } from '../../config.js?v=2026.12.18-f';
-import { getToken, listFiles, cdnUrl, REPO } from '../core/github.js?v=2026.12.18-f';
+import { CONFIG } from '../../config.js?v=2026.12.19-a';
+import { getToken, listFiles, cdnUrl, REPO } from '../core/github.js?v=2026.12.19-a';
 import {
   loadLog, saveLog, deleteLog, loadOriginal, loadSettings, saveSettings, designGroup, loadIndex,
-} from '../core/store.js?v=2026.12.18-f';
-import { parseLogFile, decodeBytes } from '../parsers/detect.js?v=2026.12.18-f';
-import { sanitizeHTML, esc } from '../parsers/common.js?v=2026.12.18-f';
+} from '../core/store.js?v=2026.12.19-a';
+import { parseLogFile, decodeBytes } from '../parsers/detect.js?v=2026.12.19-a';
+import { sanitizeHTML, esc } from '../parsers/common.js?v=2026.12.19-a';
 import {
   normalizeLog, readerTabs, effTab, CHAT_TAB, R20_VAR_LABELS, nextId, indexOfId, tabSetting, TAB_TYPES, FONTS, plainText, isRoll20Hidden, newNarrator, renameSpeaker, STATUSES, speakerVisible,
-} from '../core/model.js?v=2026.12.18-f';
+} from '../core/model.js?v=2026.12.19-a';
 import {
   collectImageRefs, refKind, migrateImages, replaceWithFile, replaceWithUrl, retryImage, changePrivacy,
   storeImages, PRIVATE_PREFIX, EMBED_PREFIX,
   removeImage,
-} from '../core/images.js?v=2026.12.18-f';
-import { LOCK_SRC, MISSING_SRC, resolvePrivateImages } from '../core/private-images.js?v=2026.12.18-f';
-import { publishShare, unpublishShare, shareUrl } from '../core/share.js?v=2026.12.18-f';
+} from '../core/images.js?v=2026.12.19-a';
+import { LOCK_SRC, MISSING_SRC, resolvePrivateImages } from '../core/private-images.js?v=2026.12.19-a';
+import { publishShare, unpublishShare, shareUrl } from '../core/share.js?v=2026.12.19-a';
 import {
   renderBlock, renderList, decorate, applyDesign, sectionNumbers, displayText, storeText, toHex, randomColor, youtubeId, imgSrcAttrs, statusBadge, dateRange,
-} from '../core/render.js?v=2026.12.18-f';
-import { $, setupPage, toast, busy, copyText, downloadFile, getTheme, params } from '../core/ui.js?v=2026.12.18-f';
-import { countInHtml, replaceInHtml, countInText, replaceInText, highlight } from '../core/replace.js?v=2026.12.18-f';
-import { pickColor, colorButtonHtml } from '../core/colorpicker.js?v=2026.12.18-f';
-import { campaignFieldHtml, bindCampaignField } from '../core/campaign.js?v=2026.12.18-f';
-import { COVER_SHAPES, shapeOfImg, STAMP_COLORS as RULE_COLORS } from '../core/cover.js?v=2026.12.18-f';
-import { tagColor } from '../core/listtools.js?v=2026.12.18-f';
+} from '../core/render.js?v=2026.12.19-a';
+import { $, setupPage, toast, busy, copyText, downloadFile, getTheme, params } from '../core/ui.js?v=2026.12.19-a';
+import { countInHtml, replaceInHtml, countInText, replaceInText, highlight } from '../core/replace.js?v=2026.12.19-a';
+import { pickColor, colorButtonHtml } from '../core/colorpicker.js?v=2026.12.19-a';
+import { campaignFieldHtml, bindCampaignField } from '../core/campaign.js?v=2026.12.19-a';
+import { COVER_SHAPES, shapeOfImg, STAMP_COLORS as RULE_COLORS } from '../core/cover.js?v=2026.12.19-a';
+import { tagColor } from '../core/listtools.js?v=2026.12.19-a';
 
 setupPage('edit');
 const app = $('#app');
@@ -724,7 +724,7 @@ function panelBasic(box) {
               ${log.cover ? '<button type="button" class="btn small ghost" data-cover="auto" title="이미지의 가로·세로 비율을 보고 정해요">자동</button>' : ''}
             </div>
             <p class="hint">가로로 긴 이미지는 <b>가로형</b>으로 두면 목록의 포스터형에서 잘리지 않고 두 칸 너비로 보여요.</p>
-            <label>대표 이미지 출처 <small>(목록 카드의 대표 이미지 왼쪽 아래에 "© 출처 All rights reserved."로 보여요. 비우면 표시하지 않아요)</small>
+            <label>대표 이미지 출처 <small>(목록 카드와 읽기 화면의 대표 이미지 왼쪽 아래에 "© 출처 All rights reserved."로 보여요. 비우면 표시하지 않아요)</small>
               <input type="text" id="p-credit" value="${esc(log.coverCredit || '')}" placeholder="예: 그린 사람 이름, 사이트 이름"></label>
           </div>
         </div>

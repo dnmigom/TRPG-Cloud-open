@@ -1,17 +1,17 @@
 // 로그 올리기 화면 (목록 화면 위에 창으로 떠요): ① 파일 읽기 → ② 미리보기 + 이미지별 공개/비공개 선택 → ③ 보관
-import { CONFIG } from '../../config.js?v=2026.12.18-f';
-import { getToken } from '../core/github.js?v=2026.12.18-f';
-import { parseLogFile, SOURCES } from '../parsers/detect.js?v=2026.12.18-f';
-import { collectImageRefs, refKind, migrateImages, EMBED_PREFIX } from '../core/images.js?v=2026.12.18-f';
-import { loadIndex, saveLog, newLogId, loadSettings, designGroup, loadCharacters } from '../core/store.js?v=2026.12.18-f';
-import { renderBlock, decorate, applyDesign, esc } from '../core/render.js?v=2026.12.18-f';
-import { MISSING_SRC } from '../core/private-images.js?v=2026.12.18-f';
-import { $, toast, busy, getTheme } from '../core/ui.js?v=2026.12.18-f';
-import { STATUSES, tabSetting, readerTabs } from '../core/model.js?v=2026.12.18-f';
-import { campaignFieldHtml, bindCampaignField } from '../core/campaign.js?v=2026.12.18-f';
-import { shapeOfFile, shapeOfUrl } from '../core/cover.js?v=2026.12.18-f';
-import { removeImage } from '../core/images.js?v=2026.12.18-f';
-import { storeImages } from '../core/images.js?v=2026.12.18-f';
+import { CONFIG } from '../../config.js?v=2026.12.19-a';
+import { getToken } from '../core/github.js?v=2026.12.19-a';
+import { parseLogFile, SOURCES } from '../parsers/detect.js?v=2026.12.19-a';
+import { collectImageRefs, refKind, migrateImages, EMBED_PREFIX } from '../core/images.js?v=2026.12.19-a';
+import { loadIndex, saveLog, newLogId, loadSettings, designGroup, loadCharacters } from '../core/store.js?v=2026.12.19-a';
+import { renderBlock, decorate, applyDesign, esc } from '../core/render.js?v=2026.12.19-a';
+import { MISSING_SRC } from '../core/private-images.js?v=2026.12.19-a';
+import { $, toast, busy, getTheme } from '../core/ui.js?v=2026.12.19-a';
+import { STATUSES, tabSetting, readerTabs } from '../core/model.js?v=2026.12.19-a';
+import { campaignFieldHtml, bindCampaignField } from '../core/campaign.js?v=2026.12.19-a';
+import { shapeOfFile, shapeOfUrl } from '../core/cover.js?v=2026.12.19-a';
+import { removeImage } from '../core/images.js?v=2026.12.19-a';
+import { storeImages } from '../core/images.js?v=2026.12.19-a';
 
 // app: 화면을 그릴 상자
 export function mountUpload(app) {
@@ -52,6 +52,7 @@ export function mountUpload(app) {
             <input type="text" id="cover-url" placeholder="또는 이미지 주소">
             <button type="button" class="btn small danger" id="cover-clear" title="고른 대표 이미지 지우기"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>
           </div>
+          <label>대표 이미지 출처 <input type="text" id="cover-credit" placeholder="공백 시 표시 안 함 · 예: 그린 사람 이름, 사이트 이름"></label>
           <label>포스터 모양 <select id="cover-shape">
             <option value="">자동 (이미지 비율로)</option><option value="portrait">세로형</option><option value="landscape">가로형</option></select></label>
         </div>
@@ -269,6 +270,7 @@ if (m === 'paste') $('#paste').focus();
         startDate: $('#start').value,
         endDate: $('#end').value,
         cover: $('#cover-url').value.trim(),
+        coverCredit: $('#cover-credit').value.trim(),
         readerFilters: {
           tabs: readerTabs(log).filter((t) => state.rf.tabs.has(t)),
           people: [...new Set(log.messages.map((m) => m.name).filter(Boolean))].filter((n) => state.rf.people.has(n)),

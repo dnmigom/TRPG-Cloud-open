@@ -1,13 +1,13 @@
 // 공통 화면: 머리글, 테마, 토큰 설정, 알림, 진행 표시
-import { CONFIG } from '../../config.js?v=2026.12.18-f';
-import { getToken, setToken, checkRepos } from './github.js?v=2026.12.18-f';
-import { esc } from '../parsers/common.js?v=2026.12.18-f';
-import { MISSING_SRC } from './private-images.js?v=2026.12.18-f';
+import { CONFIG } from '../../config.js?v=2026.12.19-a';
+import { getToken, setToken, checkRepos } from './github.js?v=2026.12.19-a';
+import { esc } from '../parsers/common.js?v=2026.12.19-a';
+import { MISSING_SRC } from './private-images.js?v=2026.12.19-a';
 
 export const $ = (sel, root = document) => root.querySelector(sel);
 
 // 사이트 버전: 고친 파일이 제대로 올라갔는지 확인할 때 (머리글 오른쪽 끝에 보여요)
-export const APP_VERSION = '2026.12.18-f';
+export const APP_VERSION = '2026.12.19-a';
 const THEME_KEY = 'trpg-log:theme';
 
 export function getTheme() {
@@ -22,7 +22,7 @@ function setTheme(t) {
 // minimal: 공유 링크로 연 사람에게는 메뉴를 숨긴다.
 export function setupPage(active, { minimal = false } = {}) {
   document.documentElement.dataset.theme = getTheme();
-  const links = [['index.html', '목록', 'list'], ['images.html', '이미지', 'images']];
+  const links = [['index.html', '로그', 'list'], ['images.html', '이미지', 'images']];
   const header = document.createElement('header');
   header.className = 'site-header';
   header.innerHTML = `

@@ -1,15 +1,15 @@
 // 읽기 화면: read.html?id=… (내 보관함) 또는 read.html?share=…#k=… (공유 링크)
-import { CONFIG } from '../../config.js?v=2026.12.18-f';
-import { loadLog, loadSettings } from '../core/store.js?v=2026.12.18-f';
-import { loadShared } from '../core/share.js?v=2026.12.18-f';
-import { tabSetting, effTab, sortTabs } from '../core/model.js?v=2026.12.18-f';
-import { tagColor } from '../core/listtools.js?v=2026.12.18-f';
-import { STAMP_COLORS as RULE_COLORS } from '../core/cover.js?v=2026.12.18-f';
+import { CONFIG } from '../../config.js?v=2026.12.19-a';
+import { loadLog, loadSettings } from '../core/store.js?v=2026.12.19-a';
+import { loadShared } from '../core/share.js?v=2026.12.19-a';
+import { tabSetting, effTab, sortTabs } from '../core/model.js?v=2026.12.19-a';
+import { tagColor } from '../core/listtools.js?v=2026.12.19-a';
+import { STAMP_COLORS as RULE_COLORS } from '../core/cover.js?v=2026.12.19-a';
 import {
   renderBlock, renderList, decorate, applyDesign, setLogFont, visibleBlocks, setupBgmPlayer, statusBadge, infoHtml, imgSrcAttrs, esc,
-} from '../core/render.js?v=2026.12.18-f';
-import { resolvePrivateImages } from '../core/private-images.js?v=2026.12.18-f';
-import { $, setupPage, getTheme, params } from '../core/ui.js?v=2026.12.18-f';
+} from '../core/render.js?v=2026.12.19-a';
+import { resolvePrivateImages } from '../core/private-images.js?v=2026.12.19-a';
+import { $, setupPage, getTheme, params } from '../core/ui.js?v=2026.12.19-a';
 
 const shareId = params.get('share');
 const id = params.get('id');
@@ -72,7 +72,7 @@ function layout() {
   const sections = blocks.filter((m) => m.section);
   const info = infoHtml(log);
   app.innerHTML = `
-    ${log.cover ? `<figure class="reader-cover-top${log.coverShape === 'landscape' ? ' land' : ''}"><img ${imgSrcAttrs(log.cover)} alt="대표 이미지"></figure>` : ''}
+    ${log.cover ? `<figure class="reader-cover-top${log.coverShape === 'landscape' ? ' land' : ''}"><span class="cover-wrap"><img ${imgSrcAttrs(log.cover)} alt="대표 이미지">${log.coverCredit?.trim() ? `<span class="cover-credit">© ${esc(log.coverCredit.trim())} All rights reserved.</span>` : ''}</span></figure>` : ''}
     <section class="card reader-head${log.campaign ? ' ruled' : ''}"${log.campaign ? ` style="--rule-c:${RULE_COLORS[ruleColor] || RULE_COLORS[0]}"` : ''}>
       <div class="reader-title">
         <div class="meta">${statusBadge(log.status)}${log.campaign ? `<span class="lt-tag t${ruleColor} rule-tag">${esc(log.campaign)}</span>` : ''}<span>${esc(log.sourceLabel || '')}</span></div>

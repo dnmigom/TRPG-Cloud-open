@@ -17,8 +17,20 @@ export function decodeEntities(s) {
   return out;
 }
 
+// 글자로 들어 있는 줄바꿈 태그(<br>, <br/>, &lt;br&gt; 등)를 실제 줄바꿈 문자로
+export const BR_TEXT = /<br\s*\/?>/gi;
+export const brToNewline = (s) => decodeEntities(s).replace(BR_TEXT, '\n');
+
 // 일반 텍스트 → HTML (줄바꿈 유지)
-export const textToHtml = (s) => esc(decodeEntities(s)).replace(/\r?\n/g, '<br>');
+export const textToHtml = (s) => esc(brToNewline(s)).replace(/\r?\n/g, '<br>');
+
+// 요소의 글자를 꺼내되 <br> 태그 자리는 줄바꿈으로 (textContent만 쓰면 줄이 붙어 버려요)
+export function textWithBreaks(el) {
+  if (!el) return '';
+  const c = el.cloneNode(true);
+  c.querySelectorAll('br').forEach((br) => br.replaceWith('\n'));
+  return c.textContent;
+}
 
 const REMOVE_TAGS = 'script,style,link,meta,iframe,object,embed,form,input,button,textarea,select,noscript,base';
 
