@@ -1,15 +1,15 @@
 // 읽기 화면: read.html?id=… (내 보관함) 또는 read.html?share=…#k=… (공유 링크)
-import { CONFIG } from '../../config.js?v=2026.12.19-b';
-import { loadLog, loadSettings } from '../core/store.js?v=2026.12.19-b';
-import { loadShared } from '../core/share.js?v=2026.12.19-b';
-import { tabSetting, effTab, sortTabs } from '../core/model.js?v=2026.12.19-b';
-import { tagColor } from '../core/listtools.js?v=2026.12.19-b';
-import { STAMP_COLORS as RULE_COLORS } from '../core/cover.js?v=2026.12.19-b';
+import { CONFIG } from '../../config.js?v=2026.12.27-a';
+import { loadLog, loadSettings } from '../core/store.js?v=2026.12.27-a';
+import { loadShared } from '../core/share.js?v=2026.12.27-a';
+import { tabSetting, effTab, sortTabs } from '../core/model.js?v=2026.12.27-a';
+import { tagColor } from '../core/listtools.js?v=2026.12.27-a';
+import { STAMP_COLORS as RULE_COLORS } from '../core/cover.js?v=2026.12.27-a';
 import {
   renderBlock, renderList, decorate, applyDesign, setLogFont, visibleBlocks, setupBgmPlayer, statusBadge, infoHtml, imgSrcAttrs, esc,
-} from '../core/render.js?v=2026.12.19-b';
-import { resolvePrivateImages } from '../core/private-images.js?v=2026.12.19-b';
-import { $, setupPage, getTheme, params } from '../core/ui.js?v=2026.12.19-b';
+} from '../core/render.js?v=2026.12.27-a';
+import { resolvePrivateImages } from '../core/private-images.js?v=2026.12.27-a';
+import { $, setupPage, getTheme, params } from '../core/ui.js?v=2026.12.27-a';
 
 const shareId = params.get('share');
 const id = params.get('id');
@@ -165,22 +165,34 @@ function layout() {
       const side = room >= MIN_W;
       toc.classList.toggle('side', side);
       if (side) {
-        // 로그 바로 오른쪽. 로그 윗부분과 나란히 시작하고, 스크롤하면 화면 위쪽에 붙어 따라와요
-        const top = Math.max(hb + 16, r.top);
+        // 로그 바로 오른쪽. 너비는 정해 두고 긴 제목은 줄바꿈
         toc.style.left = `${Math.round(r.right + GAP)}px`;
         toc.style.right = 'auto';
+        toc.style.width = `${Math.round(Math.min(240, room))}px`;
+        const list = toc.querySelector('.toc-list');
+        const minTop = hb + 16;
+        const maxBottom = window.innerHeight - 16;
+        list.style.maxHeight = `${Math.round(maxBottom - minTop)}px`;
+        // 세로 위치: 대표 이미지부터 로그 끝까지 중 지금 화면에 보이는 부분의 가운데
+        const first = app.querySelector('.reader-cover-top') || app.querySelector('.reader-head') || card;
+        const visTop = Math.max(first.getBoundingClientRect().top, minTop);
+        const visBottom = Math.min(r.bottom, maxBottom);
+        const h = toc.offsetHeight;
+        let top = (visTop + visBottom) / 2 - h / 2;
+        top = Math.min(top, maxBottom - h);
+        top = Math.max(top, minTop);
         toc.style.top = `${Math.round(top)}px`;
-        toc.style.maxWidth = `${Math.round(Math.min(260, room))}px`;
-        toc.querySelector('.toc-list').style.maxHeight = `${Math.round(window.innerHeight - top - 16)}px`;
         setOpen(false);
       } else {
-        toc.style.left = ''; toc.style.right = ''; toc.style.maxWidth = '';
+        toc.style.left = ''; toc.style.right = ''; toc.style.width = '';
         toc.querySelector('.toc-list').style.maxHeight = '';
         toc.style.top = `${Math.max(10, hb + 10)}px`;
       }
     };
     window.addEventListener('scroll', () => requestAnimationFrame(() => { spy(); place(); }), { passive: true });
     window.addEventListener('resize', place);
+    // 대표 이미지·삽화가 늦게 불러와져 높이가 바뀌어도 다시 맞추기
+    new ResizeObserver(() => place()).observe(app);
     spy();
     place();
   }

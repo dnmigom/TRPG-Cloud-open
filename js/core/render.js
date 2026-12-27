@@ -1,8 +1,8 @@
 // 로그를 화면에 그린다 (읽기 화면 · 편집 화면 · 미리보기 공용)
-import { esc } from '../parsers/common.js?v=2026.12.19-b';
-import { PRIVATE_PREFIX, EMBED_PREFIX } from './images.js?v=2026.12.19-b';
-import { LOCK_SRC, MISSING_SRC, resolvePrivateImages } from './private-images.js?v=2026.12.19-b';
-import { tabSetting, TAB_TYPES, speakerVisible, FONTS, STATUSES, msgTabType, tabKey, effTab } from './model.js?v=2026.12.19-b';
+import { esc } from '../parsers/common.js?v=2026.12.27-a';
+import { PRIVATE_PREFIX, EMBED_PREFIX } from './images.js?v=2026.12.27-a';
+import { LOCK_SRC, MISSING_SRC, resolvePrivateImages } from './private-images.js?v=2026.12.27-a';
+import { tabSetting, TAB_TYPES, speakerVisible, FONTS, STATUSES, msgTabType, tabKey, effTab } from './model.js?v=2026.12.27-a';
 
 export { esc };
 
@@ -139,8 +139,9 @@ export function narratorOf(log, m) {
   if (!m.name) return null;
   const n = (log.narrators || []).find((x) => x.name === m.name);
   if (!n) return null;
-  // 나레이션 출력은 메인 탭에서만 (other·정보·비밀 탭에서는 보통 대사처럼 이름과 함께)
-  return msgTabType(log, m) === 'main' ? n : null;
+  // 나레이션 출력은 메인·비밀 탭에서 (잡담·정보 탭에서는 보통 대사처럼 이름과 함께)
+  const t = msgTabType(log, m);
+  return t === 'main' || t === 'secret' ? n : null;
 }
 export const isNarrator = (log, m) => !!narratorOf(log, m);
 

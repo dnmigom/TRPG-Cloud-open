@@ -1,32 +1,32 @@
 // 편집 화면
 //  - 코코포리아 로그: 블록 편집 (분할·삽화·BGM·대사 추가, 탭/캐릭터/삽화/디자인 설정, 블록 선택 모드)
 //  - Roll20 로그: 메시지 편집 (추가·편집·삭제, 일괄 편집, 디자인 옵션)
-import { CONFIG } from '../../config.js?v=2026.12.19-b';
-import { getToken, listFiles, cdnUrl, REPO } from '../core/github.js?v=2026.12.19-b';
+import { CONFIG } from '../../config.js?v=2026.12.27-a';
+import { getToken, listFiles, cdnUrl, REPO } from '../core/github.js?v=2026.12.27-a';
 import {
   loadLog, saveLog, deleteLog, loadOriginal, loadSettings, saveSettings, designGroup, loadIndex,
-} from '../core/store.js?v=2026.12.19-b';
-import { parseLogFile, decodeBytes } from '../parsers/detect.js?v=2026.12.19-b';
-import { sanitizeHTML, esc } from '../parsers/common.js?v=2026.12.19-b';
+} from '../core/store.js?v=2026.12.27-a';
+import { parseLogFile, decodeBytes } from '../parsers/detect.js?v=2026.12.27-a';
+import { sanitizeHTML, esc } from '../parsers/common.js?v=2026.12.27-a';
 import {
   normalizeLog, readerTabs, effTab, CHAT_TAB, R20_VAR_LABELS, nextId, indexOfId, tabSetting, TAB_TYPES, FONTS, plainText, isRoll20Hidden, newNarrator, renameSpeaker, STATUSES, speakerVisible,
-} from '../core/model.js?v=2026.12.19-b';
+} from '../core/model.js?v=2026.12.27-a';
 import {
   collectImageRefs, refKind, migrateImages, replaceWithFile, replaceWithUrl, retryImage, changePrivacy,
   storeImages, PRIVATE_PREFIX, EMBED_PREFIX,
   removeImage,
-} from '../core/images.js?v=2026.12.19-b';
-import { LOCK_SRC, MISSING_SRC, resolvePrivateImages } from '../core/private-images.js?v=2026.12.19-b';
-import { publishShare, unpublishShare, shareUrl } from '../core/share.js?v=2026.12.19-b';
+} from '../core/images.js?v=2026.12.27-a';
+import { LOCK_SRC, MISSING_SRC, resolvePrivateImages } from '../core/private-images.js?v=2026.12.27-a';
+import { publishShare, unpublishShare, shareUrl } from '../core/share.js?v=2026.12.27-a';
 import {
   renderBlock, renderList, decorate, applyDesign, sectionNumbers, displayText, storeText, toHex, randomColor, youtubeId, imgSrcAttrs, statusBadge, dateRange,
-} from '../core/render.js?v=2026.12.19-b';
-import { $, setupPage, toast, busy, copyText, downloadFile, getTheme, params } from '../core/ui.js?v=2026.12.19-b';
-import { countInHtml, replaceInHtml, countInText, replaceInText, highlight } from '../core/replace.js?v=2026.12.19-b';
-import { pickColor, colorButtonHtml } from '../core/colorpicker.js?v=2026.12.19-b';
-import { campaignFieldHtml, bindCampaignField } from '../core/campaign.js?v=2026.12.19-b';
-import { COVER_SHAPES, shapeOfImg, STAMP_COLORS as RULE_COLORS } from '../core/cover.js?v=2026.12.19-b';
-import { tagColor } from '../core/listtools.js?v=2026.12.19-b';
+} from '../core/render.js?v=2026.12.27-a';
+import { $, setupPage, toast, busy, copyText, downloadFile, getTheme, params } from '../core/ui.js?v=2026.12.27-a';
+import { countInHtml, replaceInHtml, countInText, replaceInText, highlight } from '../core/replace.js?v=2026.12.27-a';
+import { pickColor, colorButtonHtml } from '../core/colorpicker.js?v=2026.12.27-a';
+import { campaignFieldHtml, bindCampaignField } from '../core/campaign.js?v=2026.12.27-a';
+import { COVER_SHAPES, shapeOfImg, STAMP_COLORS as RULE_COLORS } from '../core/cover.js?v=2026.12.27-a';
+import { tagColor } from '../core/listtools.js?v=2026.12.27-a';
 
 setupPage('edit');
 const app = $('#app');
@@ -59,6 +59,24 @@ try { campaigns = (await loadIndex()).map((e) => e.campaign).filter(Boolean); } 
   try { campaignColors = (await loadSettings())?.filterMeta?.list?.campaign?.colors || {}; } catch { campaignColors = {}; }
   layout();
   drawAll();
+  stickBars();
+}
+
+// 머리글 · 탭/발언자 줄 · 블록 선택 막대가 스크롤할 때 서로 가리지 않도록 실제 높이를 재서 쌓기
+// (탭/발언자 줄이 두 줄로 늘어나도 선택 막대가 그 아래에 붙어요)
+function stickBars() {
+  const header = document.querySelector('.site-header');
+  const tb = document.querySelector('.ed-toolbar');
+  if (!tb) return;
+  const set = () => {
+    const hh = header?.offsetHeight || 0;
+    document.documentElement.style.setProperty('--ed-tb-top', `${hh}px`);
+    document.documentElement.style.setProperty('--ed-sel-top', `${hh + tb.offsetHeight + 6}px`);
+  };
+  const ro = new ResizeObserver(set);
+  ro.observe(tb);
+  if (header) ro.observe(header);
+  set();
 }
 
 // ================= 상태 · 실행 취소 =================
@@ -428,6 +446,7 @@ function drawSelBar() {
     <b>${n}개 선택</b>
     <button class="btn small" data-s="up" ${n ? '' : 'disabled'}><i class="fa-solid fa-arrow-up" aria-hidden="true"></i> 위로</button>
     <button class="btn small" data-s="down" ${n ? '' : 'disabled'}><i class="fa-solid fa-arrow-down" aria-hidden="true"></i> 아래로</button>
+    <button class="btn small" data-s="moveto" ${n ? '' : 'disabled'} title="선택한 블록을 원하는 번호의 블록 바로 위로 옮겨요"><i class="fa-solid fa-arrow-right-to-bracket" aria-hidden="true"></i> #번호 위로 옮기기</button>
     <span class="sep"></span>
     <select id="s-tab"><option value="">탭 변경…</option>${log.tabs.map((t) => `<option value="${esc(t)}">${esc(tabSetting(log, t).label)}</option>`).join('')}</select>
     <input type="text" id="s-name" list="dl-names" placeholder="발언자 변경…" style="width:130px">
@@ -459,7 +478,32 @@ function drawSelBar() {
     if (s === 'hide') change(() => sel().forEach((m) => { if (m.kind === 'message') m.hidden = true; }));
     if (s === 'show') change(() => sel().forEach((m) => { if (m.kind === 'message') m.hidden = false; }));
     if (s === 'del') change(() => { log.messages = log.messages.filter((m) => !selected.has(m.id)); selected.clear(); });
+    if (s === 'moveto') moveSelectedDialog();
   };
+}
+
+// 선택한 블록 전체(1개 이상)를 #번호 블록 바로 위로 옮기기. 선택한 블록끼리의 순서는 그대로
+function moveSelectedDialog() {
+  const picked = log.messages.filter((m) => selected.has(m.id));
+  if (!picked.length) return;
+  openForm(`선택한 블록 ${picked.length}개 옮기기`, `
+    <label>이 번호의 블록 바로 위에 넣기
+      <span class="row" style="gap:6px;align-items:center"><b>#</b><input type="number" id="mv-to" min="1" step="1" style="width:110px" placeholder="번호"></span></label>
+    <p class="hint">블록 번호는 블록에 마우스를 올리면 아래 막대 맨 앞에 보이는 <b>#숫자</b>예요. 선택한 블록끼리의 순서는 그대로 유지돼요.</p>`, () => {
+    const to = Number($('#mv-to').value);
+    const target = log.messages.find((m) => m.id === to);
+    if (!Number.isInteger(to) || !target) { toast(`#${$('#mv-to').value || '?'} 블록이 없어요. 번호를 다시 확인해 주세요.`, true); return false; }
+    if (selected.has(to)) { toast('선택한 블록 중 하나의 번호는 고를 수 없어요. 선택하지 않은 블록 번호를 넣어 주세요.', true); return false; }
+    change(() => {
+      const rest = log.messages.filter((m) => !selected.has(m.id));
+      rest.splice(rest.indexOf(target), 0, ...picked);
+      log.messages = rest;
+    });
+    toast(`블록 ${picked.length}개를 #${to} 블록 위로 옮겼어요.`);
+    scrollToBlock(picked[0].id);
+  }, { okLabel: '옮기기', wide: false });
+  setTimeout(() => $('#mv-to')?.focus(), 0);
+  $('#mv-to').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('#dlg-form [data-f=ok]').click(); } });
 }
 
 // ================= 대화상자 =================
@@ -1103,7 +1147,7 @@ function panelChars(box) {
     ${failed ? `<div class="notice"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> 보관되지 않은 이미지가 ${failed}개 있어요. 아래 목록에서 <b><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> 보관 안 됨</b> 표시가 붙은 이미지를 파일로 채워 주세요.</div>` : ''}
     <h4>나레이션 캐릭터</h4>
     <p class="hint">고른 캐릭터의 대사는 이름·스탠딩 없이 가운데 정렬된 굵은 대사만 보여요. 여러 명을 고를 수 있고, 캐릭터마다 출력 방식을 따로 정할 수 있어요.<br>
-    ${isRoll20 ? '<b>Roll20 로그는 메인 탭에서만</b> 나레이션으로 보여요.' : '<b>정보(info) 탭을 뺀 모든 탭</b>에서 나레이션으로 보여요. 정보 탭에서는 보통 대사처럼 보여요.'}</p>
+    <b>메인 탭과 비밀 탭</b>에서 나레이션으로 보여요. 잡담·정보 탭에서는 보통 대사처럼 보여요.</p>
     <div class="narr-cards">${log.narrators.map((n, i) => `
       <div class="narr-card" data-i="${i}">
         <div class="row">
