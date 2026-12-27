@@ -12,6 +12,9 @@
   font-display: swap;
 }
 
+/* 휴대폰 브라우저가 글씨를 제멋대로 키우지 않도록 (정한 크기 그대로 보이게) */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+
 /* ===== 테마 ===== */
 :root, [data-theme="light"] {
   --bg: #f3f1ee; --card: #ffffff; --text: #2b2b2b; --muted: #8a857f; --line: #e5e0da;
@@ -45,7 +48,7 @@ h2 small, h3 small { font-weight: 400; color: var(--muted); font-size: 13px; }
 }
 .site-title { font-weight: 700; font-size: 17px; text-decoration: none; color: var(--text); }
 .site-nav { display: flex; gap: 4px; flex: 1; }
-.site-nav a { text-decoration: none; color: var(--muted); padding: 6px 10px; border-radius: 6px; font-size: 14px; }
+.site-nav a { white-space: nowrap; text-decoration: none; color: var(--muted); padding: 6px 10px; border-radius: 6px; font-size: 14px; }
 .site-nav a.active, .site-nav a:hover { color: var(--text); background: var(--accent-soft); }
 .header-actions { margin-left: auto; display: flex; gap: 4px; }
 
@@ -191,7 +194,7 @@ input[type="text"], input[type="password"], input[type="search"], input[type="nu
 
 @media (max-width: 640px) {
   .site-header { flex-wrap: wrap; padding: 8px 12px; }
-  .site-nav { order: 3; width: 100%; }
+  .site-nav { order: 3; flex: 1 0 100%; }   /* 메뉴는 따로 한 줄에 (flex: 1만 있으면 너비가 줄어 한 글자씩 세로로 쌓여요) */
   .form.two { grid-template-columns: 1fr; }
   .log-list li { flex-direction: column; align-items: flex-start; }
   .msg-avatar { width: 38px; height: 38px; }

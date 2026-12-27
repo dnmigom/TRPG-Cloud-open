@@ -1,15 +1,15 @@
 // 읽기 화면: read.html?id=… (내 보관함) 또는 read.html?share=…#k=… (공유 링크)
-import { CONFIG } from '../../config.js?v=2026.12.27-c';
-import { loadLog, loadSettings } from '../core/store.js?v=2026.12.27-c';
-import { loadShared } from '../core/share.js?v=2026.12.27-c';
-import { tabSetting, effTab, sortTabs } from '../core/model.js?v=2026.12.27-c';
-import { tagColor } from '../core/listtools.js?v=2026.12.27-c';
-import { STAMP_COLORS as RULE_COLORS } from '../core/cover.js?v=2026.12.27-c';
+import { CONFIG } from '../../config.js?v=2026.12.27-d';
+import { loadLog, loadSettings } from '../core/store.js?v=2026.12.27-d';
+import { loadShared } from '../core/share.js?v=2026.12.27-d';
+import { tabSetting, effTab, sortTabs } from '../core/model.js?v=2026.12.27-d';
+import { tagColor } from '../core/listtools.js?v=2026.12.27-d';
+import { STAMP_COLORS as RULE_COLORS } from '../core/cover.js?v=2026.12.27-d';
 import {
   renderBlock, renderList, decorate, applyDesign, setLogFont, visibleBlocks, setupBgmPlayer, statusBadge, infoHtml, imgSrcAttrs, esc,
-} from '../core/render.js?v=2026.12.27-c';
-import { resolvePrivateImages } from '../core/private-images.js?v=2026.12.27-c';
-import { $, setupPage, getTheme, params } from '../core/ui.js?v=2026.12.27-c';
+} from '../core/render.js?v=2026.12.27-d';
+import { resolvePrivateImages } from '../core/private-images.js?v=2026.12.27-d';
+import { $, setupPage, getTheme, params } from '../core/ui.js?v=2026.12.27-d';
 
 const shareId = params.get('share');
 const id = params.get('id');
@@ -21,9 +21,9 @@ let log = null;
 let list = null;
 let blocks = [];
 let fontDelta = 0;
-// 모바일(폭 640px 이하)에서는 기본 글씨 크기를 12pt(=16px)로
+// 모바일(폭 640px 이하)에서는 기본 글씨 크기를 12px로
 const MOBILE_MQ = window.matchMedia('(max-width: 640px)');
-const MOBILE_BASE = 16;
+const MOBILE_BASE = 12;
 let current = [];
 const picked = { tab: new Set(), who: new Set() };   // 체크된 탭·인물
 let allTabs = [];
@@ -218,8 +218,7 @@ function draw() {
   const head = document.querySelector('.reader-head');
   if (head) setLogFont(head, log.design.font);   // 제목·정보에도 같은 글꼴
   const base = MOBILE_MQ.matches ? MOBILE_BASE : (log.design.fontSize || 15);
-  const pt = (px) => `${Math.round(px * 0.75 * 10) / 10}pt`;
-  const label = (px) => (MOBILE_MQ.matches ? pt(px) : `${px}px`);
+  const label = (px) => `${px}px`;
   box.style.fontSize = `${base + fontDelta}px`;
   $('#font-v').textContent = fontDelta ? `${label(base + fontDelta)} (원래 ${label(base)})` : label(base);
   $('.log-card').dataset.theme = theme;
