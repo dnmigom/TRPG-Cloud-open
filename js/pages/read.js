@@ -1,15 +1,15 @@
 // 읽기 화면: read.html?id=… (내 보관함) 또는 read.html?share=…#k=… (공유 링크)
-import { CONFIG } from '../../config.js?v=2026.12.27-a';
-import { loadLog, loadSettings } from '../core/store.js?v=2026.12.27-a';
-import { loadShared } from '../core/share.js?v=2026.12.27-a';
-import { tabSetting, effTab, sortTabs } from '../core/model.js?v=2026.12.27-a';
-import { tagColor } from '../core/listtools.js?v=2026.12.27-a';
-import { STAMP_COLORS as RULE_COLORS } from '../core/cover.js?v=2026.12.27-a';
+import { CONFIG } from '../../config.js?v=2026.12.27-c';
+import { loadLog, loadSettings } from '../core/store.js?v=2026.12.27-c';
+import { loadShared } from '../core/share.js?v=2026.12.27-c';
+import { tabSetting, effTab, sortTabs } from '../core/model.js?v=2026.12.27-c';
+import { tagColor } from '../core/listtools.js?v=2026.12.27-c';
+import { STAMP_COLORS as RULE_COLORS } from '../core/cover.js?v=2026.12.27-c';
 import {
   renderBlock, renderList, decorate, applyDesign, setLogFont, visibleBlocks, setupBgmPlayer, statusBadge, infoHtml, imgSrcAttrs, esc,
-} from '../core/render.js?v=2026.12.27-a';
-import { resolvePrivateImages } from '../core/private-images.js?v=2026.12.27-a';
-import { $, setupPage, getTheme, params } from '../core/ui.js?v=2026.12.27-a';
+} from '../core/render.js?v=2026.12.27-c';
+import { resolvePrivateImages } from '../core/private-images.js?v=2026.12.27-c';
+import { $, setupPage, getTheme, params } from '../core/ui.js?v=2026.12.27-c';
 
 const shareId = params.get('share');
 const id = params.get('id');
@@ -21,6 +21,9 @@ let log = null;
 let list = null;
 let blocks = [];
 let fontDelta = 0;
+// 모바일(폭 640px 이하)에서는 기본 글씨 크기를 12pt(=16px)로
+const MOBILE_MQ = window.matchMedia('(max-width: 640px)');
+const MOBILE_BASE = 16;
 let current = [];
 const picked = { tab: new Set(), who: new Set() };   // 체크된 탭·인물
 let allTabs = [];
@@ -122,6 +125,7 @@ function layout() {
   $('#font-down').addEventListener('click', () => { fontDelta = Math.max(-4, fontDelta - 1); draw(); });
   $('#font-up').addEventListener('click', () => { fontDelta = Math.min(8, fontDelta + 1); draw(); });
   $('#font-reset').addEventListener('click', () => { fontDelta = 0; draw(); });
+  MOBILE_MQ.addEventListener('change', () => draw());
   $('#to-top').addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
   window.addEventListener('themechange', draw);
   setupBgmPlayer(app);
@@ -213,10 +217,12 @@ function draw() {
   const theme = applyDesign(box, log, getTheme());
   const head = document.querySelector('.reader-head');
   if (head) setLogFont(head, log.design.font);   // 제목·정보에도 같은 글꼴
-  const base = log.design.fontSize || 15;
+  const base = MOBILE_MQ.matches ? MOBILE_BASE : (log.design.fontSize || 15);
+  const pt = (px) => `${Math.round(px * 0.75 * 10) / 10}pt`;
+  const label = (px) => (MOBILE_MQ.matches ? pt(px) : `${px}px`);
   box.style.fontSize = `${base + fontDelta}px`;
-  $('#font-v').textContent = fontDelta ? `${base + fontDelta}px (원래 ${base}px)` : `${base}px`;
+  $('#font-v').textContent = fontDelta ? `${label(base + fontDelta)} (원래 ${label(base)})` : label(base);
   $('.log-card').dataset.theme = theme;
   current = decorate(log, items);
-  list = renderList(box, current, (d) => renderBlock(log, d, { theme }), { chunk: CONFIG.RENDER_CHUNK, empty: '고른 탭·인물의 대사가 없어요.' });
+  list = renderList(box, current, (d) => renderBlock(log, d, { theme }), { chunk: CONFIG.RENDER_CHUNK, empty: '고른 탭·인물의 대사가 없어요.', fillAll: true });
 }

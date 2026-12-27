@@ -450,6 +450,9 @@ code { background: var(--roll-bg); padding: 0 4px; border-radius: 4px; }
 .card-info { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; margin: 6px 0 0; font-size: 13px; }
 .card-info dt { font-weight: 700; color: var(--muted); }
 .card-info dd { margin: 0; overflow-wrap: anywhere; }
+/* 포스터형 날짜: '날짜' 글씨 대신 달력 아이콘, PL 줄과 한 줄쯤 띄워서 아래에 */
+.poster-dates { margin-top: 1.1em; font-size: 13px; color: var(--muted); font-weight: 600; }
+.cards .poster-dates { font-size: .93em; }
 .card-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
 
 /* 티켓형: 왼쪽 이미지 · 가운데 정보 · 오른쪽 절취선 너머 스텁 */
@@ -840,7 +843,7 @@ html.sheet-open { overflow: hidden; }
 .msg.type-desc.narr:not(.narr-italic) .msg-text * { font-style: normal !important; }
 
 /* ===== 목록 카드: 룰 색 (상태 뱃지·GM/PL 글씨) ===== */
-.cards .ruled .status { background: var(--rule-c); }
+/* 목록 카드의 상태 태그 색은 필터에서 정한 상태 색 (index.js에서 직접 넣어요) */
 .cards .ruled .card-info dt { color: var(--rule-c); }
 /* 카드 크기를 바꿔도 글씨는 100% 그대로 */
 .cards > article { font-size: 14px; }
@@ -853,6 +856,10 @@ html.sheet-open { overflow: hidden; }
 .reader-title .subtitle { font-size: .95em; line-height: 1.4; }
 .reader-title .info-line { margin: 0; }
 .reader-head .reader-title + .filters-box { margin-top: 4px; }
+/* 제목 위 · 부제목 아래에 한 줄쯤 여유, 탭 필터 위에 구분선 */
+.reader-title > .meta + h1 { margin-top: 14px !important; }
+.reader-title > .subtitle:not(:last-child) { margin-bottom: 14px !important; }
+.reader-head .filters-box { border-top: 1px solid var(--line); padding-top: 16px; margin-top: 6px; }
 
 /* ===== 편집기: 섹션(분할) 태그 — 블록 오른쪽 ===== */
 .messages.editing .blk.sec-start { border-top: 2px solid var(--accent) !important; margin-top: 10px; }

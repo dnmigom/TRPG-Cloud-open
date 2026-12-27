@@ -1,16 +1,16 @@
 // 목록 화면: 카드 (포스터형 / 티켓형)
-import { CONFIG } from '../../config.js?v=2026.12.27-a';
-import { getToken } from '../core/github.js?v=2026.12.27-a';
-import { loadIndex, loadLog, saveLogs } from '../core/store.js?v=2026.12.27-a';
-import { publishShare } from '../core/share.js?v=2026.12.27-a';
-import { STATUSES } from '../core/model.js?v=2026.12.27-a';
-import { esc, statusBadge, dateRange, imgSrcAttrs } from '../core/render.js?v=2026.12.27-a';
-import { resolvePrivateImages } from '../core/private-images.js?v=2026.12.27-a';
-import { $, setupPage, openSheet, params, toast } from '../core/ui.js?v=2026.12.27-a';
-import { createListTools } from '../core/listtools.js?v=2026.12.27-a';
-import { STAMP_COLORS as RULE_COLORS } from '../core/cover.js?v=2026.12.27-a';
-import { loadSettings, saveSettings } from '../core/store.js?v=2026.12.27-a';
-import { mountUpload } from './upload-view.js?v=2026.12.27-a';
+import { CONFIG } from '../../config.js?v=2026.12.27-c';
+import { getToken } from '../core/github.js?v=2026.12.27-c';
+import { loadIndex, loadLog, saveLogs } from '../core/store.js?v=2026.12.27-c';
+import { publishShare } from '../core/share.js?v=2026.12.27-c';
+import { STATUSES } from '../core/model.js?v=2026.12.27-c';
+import { esc, statusBadge, dateRange, imgSrcAttrs } from '../core/render.js?v=2026.12.27-c';
+import { resolvePrivateImages } from '../core/private-images.js?v=2026.12.27-c';
+import { $, setupPage, openSheet, params, toast } from '../core/ui.js?v=2026.12.27-c';
+import { createListTools } from '../core/listtools.js?v=2026.12.27-c';
+import { STAMP_COLORS as RULE_COLORS } from '../core/cover.js?v=2026.12.27-c';
+import { loadSettings, saveSettings } from '../core/store.js?v=2026.12.27-c';
+import { mountUpload } from './upload-view.js?v=2026.12.27-c';
 
 setupPage('list');
 document.title = CONFIG.SITE_TITLE;
@@ -73,6 +73,9 @@ const byEnd = (dir) => (x, y) => {
 
 // 룰 이름 글씨색 = 목록 필터에서 정한 그 룰의 색
 let ruleColorOf = () => '';
+// 상태 태그 색 = 목록 필터에서 정한 그 상태의 색
+let statusColorOf = () => '';
+const statusHtml = (e) => statusBadge(e.status, statusColorOf(e));
 // 카드에 룰 색을 넘겨서 상태 뱃지·GM/PL 글씨도 같은 색으로
 const ruleAttr = (e) => (e.campaign ? ` ruled" style="--rule-c:${ruleColorOf(e)}"` : '"');
 const ruleHtml = (e) => (e.campaign ? `<div class="card-rule" style="color:${ruleColorOf(e)}">${esc(e.campaign)}</div>` : '');
@@ -86,7 +89,7 @@ function posterCard(e) {
     <article class="poster${e.coverShape === 'landscape' ? ' land' : ''}${ruleAttr(e)}>
       <a class="poster-img" href="${href}">
         ${coverHtml(e)}
-        ${e.status ? `<div class="poster-status">${statusBadge(e.status)}</div>` : ''}
+        ${e.status ? `<div class="poster-status">${statusHtml(e)}</div>` : ''}
       </a>
       <div class="poster-body">
         ${ruleHtml(e)}
@@ -95,8 +98,8 @@ function posterCard(e) {
         <dl class="card-info">
           ${e.gm ? `<dt>GM</dt><dd>${esc(e.gm)}</dd>` : ''}
           ${e.pl ? `<dt>PL</dt><dd>${esc(e.pl)}</dd>` : ''}
-          ${dateRange(e.startDate, e.endDate) ? `<dt>날짜</dt><dd>${esc(dateRange(e.startDate, e.endDate))}</dd>` : ''}
         </dl>
+        ${dateRange(e.startDate, e.endDate) ? `<div class="poster-dates"><i class="fa-solid fa-calendar" aria-hidden="true"></i> ${esc(dateRange(e.startDate, e.endDate))}</div>` : ''}
         <div class="card-foot">
           <span class="meta">${esc(e.sourceLabel || '')}${e.shared ? ' · 공유 중' : ''}</span>
           <a class="btn small" href="edit.html?id=${encodeURIComponent(e.id)}">편집</a>
@@ -113,7 +116,7 @@ function ticketCard(e) {
     <article class="ticket${ruleAttr(e)}>
       <a class="ticket-img" href="${href}">
         ${coverHtml(e)}
-        ${e.status ? `<div class="ticket-status">${statusBadge(e.status)}</div>` : ''}
+        ${e.status ? `<div class="ticket-status">${statusHtml(e)}</div>` : ''}
       </a>
       <div class="ticket-info">
         ${ruleHtml(e)}
@@ -201,6 +204,7 @@ async function load() {
   });
   tools.setItems(list);
   ruleColorOf = (e) => { const c = tools.optionColor('campaign', e.campaign); return RULE_COLORS[Number.isInteger(c) ? c : 0]; };
+  statusColorOf = (e) => { const c = tools.optionColor('status', e.status); return RULE_COLORS[Number.isInteger(c) ? c : (STATUS_COLOR[e.status] ?? 0)]; };
 
   function draw() {
     app.querySelectorAll('#view button').forEach((b) => b.classList.toggle('on', b.dataset.v === view));

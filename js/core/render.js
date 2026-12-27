@@ -1,8 +1,8 @@
 // 로그를 화면에 그린다 (읽기 화면 · 편집 화면 · 미리보기 공용)
-import { esc } from '../parsers/common.js?v=2026.12.27-a';
-import { PRIVATE_PREFIX, EMBED_PREFIX } from './images.js?v=2026.12.27-a';
-import { LOCK_SRC, MISSING_SRC, resolvePrivateImages } from './private-images.js?v=2026.12.27-a';
-import { tabSetting, TAB_TYPES, speakerVisible, FONTS, STATUSES, msgTabType, tabKey, effTab } from './model.js?v=2026.12.27-a';
+import { esc } from '../parsers/common.js?v=2026.12.27-c';
+import { PRIVATE_PREFIX, EMBED_PREFIX } from './images.js?v=2026.12.27-c';
+import { LOCK_SRC, MISSING_SRC, resolvePrivateImages } from './private-images.js?v=2026.12.27-c';
+import { tabSetting, TAB_TYPES, speakerVisible, FONTS, STATUSES, msgTabType, tabKey, effTab } from './model.js?v=2026.12.27-c';
 
 export { esc };
 
@@ -286,13 +286,19 @@ export function renderBlock(log, d, opts = {}) {
 
 // ---------- 긴 로그를 조금씩 그리기 ----------
 // 반환: { stop(), count(), ensure(index) }
-export function renderList(container, items, renderOne, { chunk = 300, initial = 0, empty = '표시할 메시지가 없어요.', onChunk } = {}) {
+// fillAll: 처음 몇 묶음을 그린 뒤 나머지도 쉬는 틈에 계속 그려 둔다 (읽기 화면 — Ctrl+F로 로그 전체를 찾을 수 있게)
+export function renderList(container, items, renderOne, { chunk = 300, initial = 0, empty = '표시할 메시지가 없어요.', onChunk, fillAll = false } = {}) {
   container.innerHTML = '';
   if (!items.length) {
     container.innerHTML = `<p class="hint">${esc(empty)}</p>`;
     return { stop() {}, count: () => 0, ensure() {} };
   }
   let index = 0;
+  let stopped = false;
+  // 비공개 이미지는 그 묶음이 화면 가까이 왔을 때 불러오기 (미리 그려 둔 묶음이 한꺼번에 요청하지 않도록)
+  const imgObserver = new IntersectionObserver((entries) => {
+    for (const e of entries) if (e.isIntersecting) { imgObserver.unobserve(e.target); resolvePrivateImages(e.target); }
+  }, { rootMargin: '1500px' });
   const sentinel = document.createElement('div');
   sentinel.className = 'sentinel';
   container.appendChild(sentinel);
@@ -305,8 +311,8 @@ export function renderList(container, items, renderOne, { chunk = 300, initial =
     holder.className = 'chunk';
     holder.innerHTML = html;
     holder.querySelectorAll('.msg-text a[href]').forEach((a) => { a.target = '_blank'; a.rel = 'noopener'; });
-    resolvePrivateImages(holder);
     container.insertBefore(holder, sentinel);
+    imgObserver.observe(holder);
     onChunk?.(holder);
     if (index >= items.length) { observer.disconnect(); sentinel.remove(); }
   };
@@ -315,8 +321,13 @@ export function renderList(container, items, renderOne, { chunk = 300, initial =
   }, { rootMargin: '1500px' });
   more(Math.max(chunk, initial));
   if (index < items.length) observer.observe(sentinel);
+  if (fillAll) {
+    const idle = window.requestIdleCallback || ((f) => setTimeout(f, 30));
+    const step = () => { if (stopped || index >= items.length) return; more(); idle(step); };
+    idle(step);
+  }
   return {
-    stop: () => observer.disconnect(),
+    stop: () => { stopped = true; observer.disconnect(); imgObserver.disconnect(); },
     count: () => index,
     ensure: (i) => { if (i >= index) more(i - index + chunk); },
   };
@@ -350,7 +361,7 @@ export function setupBgmPlayer(root) {
 export const TAB_TYPE_LABELS = TAB_TYPES;
 
 // ---------- 로그 정보 (상태·GM·PL·날짜) ----------
-export const statusBadge = (status) => (STATUSES[status] ? `<span class="status status-${esc(status)}">${STATUSES[status]}</span>` : '');
+export const statusBadge = (status, color = '') => (STATUSES[status] ? `<span class="status status-${esc(status)}"${color ? ` style="background:${esc(color)}"` : ''}>${STATUSES[status]}</span>` : '');
 export function dateRange(a, b) {
   const f = (d) => (d ? d.replace(/-/g, '.') : '');
   if (!a && !b) return '';
