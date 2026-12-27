@@ -1,13 +1,13 @@
 // 공통 화면: 머리글, 테마, 토큰 설정, 알림, 진행 표시
-import { CONFIG } from '../../config.js?v=2026.12.27-d';
-import { getToken, setToken, checkRepos } from './github.js?v=2026.12.27-d';
-import { esc } from '../parsers/common.js?v=2026.12.27-d';
-import { MISSING_SRC } from './private-images.js?v=2026.12.27-d';
+import { CONFIG } from '../../config.js?v=2026.12.27-e';
+import { getToken, setToken, checkRepos } from './github.js?v=2026.12.27-e';
+import { esc } from '../parsers/common.js?v=2026.12.27-e';
+import { MISSING_SRC } from './private-images.js?v=2026.12.27-e';
 
 export const $ = (sel, root = document) => root.querySelector(sel);
 
 // 사이트 버전: 고친 파일이 제대로 올라갔는지 확인할 때 (머리글 오른쪽 끝에 보여요)
-export const APP_VERSION = '2026.12.27-d';
+export const APP_VERSION = '2026.12.27-e';
 const THEME_KEY = 'trpg-log:theme';
 
 export function getTheme() {
@@ -25,6 +25,7 @@ export function setupPage(active, { minimal = false } = {}) {
   const links = [['index.html', '로그', 'list'], ['images.html', '이미지', 'images']];
   const header = document.createElement('header');
   header.className = 'site-header';
+  header.dataset.page = active;
   header.innerHTML = `
     <a class="site-title" href="${minimal ? '#' : 'index.html'}">${esc(CONFIG.SITE_TITLE)}</a>
     ${minimal ? '' : `<nav class="site-nav">${links.map(([h, l, k]) => `<a href="${h}"${k === active ? ' class="active"' : ''}>${l}</a>`).join('')}</nav>`}
@@ -50,7 +51,11 @@ export function setupPage(active, { minimal = false } = {}) {
     <div id="busy" class="busy" hidden><div class="busy-box"><div class="spinner"></div><div id="busy-label">처리 중…</div></div></div>`);
 
   const themeBtn = $('#btn-theme');
-  const themeLabel = () => { themeBtn.innerHTML = getTheme() === 'dark' ? '<i class="fa-solid fa-sun" aria-hidden="true"></i> 밝게' : '<i class="fa-solid fa-moon" aria-hidden="true"></i> 어둡게'; };
+  const themeLabel = () => { const dark = getTheme() === 'dark';
+    // 모바일에서는 글씨(btn-label)를 숨기고 아이콘만
+    themeBtn.innerHTML = dark ? '<i class="fa-solid fa-sun" aria-hidden="true"></i><span class="btn-label"> 밝게</span>' : '<i class="fa-solid fa-moon" aria-hidden="true"></i><span class="btn-label"> 어둡게</span>';
+    themeBtn.title = dark ? '밝게' : '어둡게';
+    themeBtn.setAttribute('aria-label', themeBtn.title); };
   themeLabel();
   themeBtn.addEventListener('click', () => { setTheme(getTheme() === 'dark' ? 'light' : 'dark'); themeLabel(); });
 
@@ -67,7 +72,10 @@ export function setupPage(active, { minimal = false } = {}) {
   if (minimal) return;
 
   const btn = $('#btn-settings');
-  const refresh = () => { btn.innerHTML = getToken() ? '<i class="fa-solid fa-gear" aria-hidden="true"></i> 연결됨' : '<i class="fa-solid fa-gear" aria-hidden="true"></i> 연결하기'; };
+  const refresh = () => { const label = getToken() ? '연결됨' : '연결하기';
+    btn.innerHTML = `<i class="fa-solid fa-gear" aria-hidden="true"></i><span class="btn-label"> ${label}</span>`;
+    btn.title = `GitHub ${label}`;
+    btn.setAttribute('aria-label', btn.title); };
   refresh();
   btn.addEventListener('click', () => { $('#token-input').value = getToken(); $('#dlg-settings').showModal(); });
   $('#btn-token-save').addEventListener('click', () => { setToken($('#token-input').value); refresh(); toast('저장했어요. 새로고침하면 반영돼요.'); });
